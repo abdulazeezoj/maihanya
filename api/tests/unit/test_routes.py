@@ -204,3 +204,17 @@ def test_stream_clears_snapshot_when_scenario_is_reset(client):
         response = test_client.post("/api/controls/sapon-peak/reset")
         assert response.status_code == 200
         assert ws.receive_json() is None
+
+
+def test_paired_evaluation_reports_recorded_cohort_metrics(client):
+    test_client, _ = client
+    response = test_client.get("/api/snapshots/sapon-peak/paired-evaluation")
+    assert response.status_code == 200
+    evidence = response.json()
+    assert len(evidence["seeds"]) == 4
+    assert len(evidence["rows"]) == 7
+    rows = {row["kind"]: row for row in evidence["rows"]}
+    assert rows["automatic"]["delaySec"] == pytest.approx(151.37, abs=0.01)
+    assert rows["fixed-time"]["delaySec"] == pytest.approx(238.99, abs=0.01)
+    assert rows["automatic"]["completed"] == rows["automatic"]["offered"] == 1230
+    assert test_client.get("/api/snapshots/invalid/paired-evaluation").status_code == 404

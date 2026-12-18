@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core.deps import SessionRegistry, get_model, get_registry, get_settings
@@ -18,11 +23,61 @@ router = APIRouter(prefix="/snapshots", tags=["snapshots"])
 #: Ticks to run for an on-demand evaluation comparison: short enough to
 #: answer within one HTTP request, long enough to be a meaningful sample.
 EVALUATION_TICKS = 900
+PAIRED_EVIDENCE_PATH = Path(__file__).resolve().parents[3] / "docs" / "WARDEN_RESULTS.json"
 
 
 def _check_known(scenario_id: str) -> None:
     if scenario_id not in SCENARIO_CATALOG:
         raise HTTPException(status_code=404, detail=f"unknown scenario {scenario_id!r}")
+
+
+@router.get("/{scenario_id}/paired-evaluation")
+def get_paired_evaluation(scenario_id: str) -> dict[str, Any] | None:
+    """Summarise the versioned, completed-cohort evidence for the selected period."""
+    _check_known(scenario_id)
+    if not PAIRED_EVIDENCE_PATH.is_file():
+        return None
+    evidence = json.loads(PAIRED_EVIDENCE_PATH.read_text(encoding="utf-8-sig"))
+    period = "offpeak" if scenario_id == "sapon-offpeak" else "peak"
+    runs = [run for run in evidence["results"] if run["period"] == period]
+    labels = {
+        "fixed-time": "Fixed 20 s",
+        "fixed30": "Fixed 30 s",
+        "fixed40": "Fixed 40 s",
+        "transformer": "Original Transformer",
+        "automatic": "Demand-aware automatic",
+        "automatic-warden-only": "Demand-aware teacher only",
+        "automatic-retrained": "Demand-aware + retrained model",
+    }
+    rows = []
+    for kind, label in labels.items():
+        group = [run for run in runs if run["kind"] == kind]
+        if not group:
+            continue
+        rows.append(
+            {
+                "kind": kind,
+                "label": label,
+                "runs": len(group),
+                "delaySec": mean(run["trip_delay"] for run in group),
+                "emergencyJourneySec": mean(run["emergency_duration"] for run in group),
+                "meanQueue": mean(run["window"]["avg_queue_length"] for run in group),
+                "throughputVehPerHour": mean(
+                    run["window"]["throughput_veh_per_hour"] for run in group
+                ),
+                "offered": sum(run["offered"] for run in group),
+                "completed": sum(run["complete"] for run in group),
+                "teleports": sum(run["teleports"] for run in group),
+                "collisions": sum(run["collisions"] for run in group),
+            }
+        )
+    return {
+        "scenarioId": scenario_id,
+        "seeds": evidence["seeds"],
+        "demandDurationSec": evidence["demand_duration_sec"],
+        "maximumDrainHorizonSec": evidence["maximum_drain_horizon_sec"],
+        "rows": rows,
+    }
 
 
 @router.get("/{scenario_id}/state")

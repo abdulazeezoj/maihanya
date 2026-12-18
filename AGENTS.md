@@ -2,8 +2,9 @@
 
 MaHanya is priority-aware intelligent traffic control: SUMO simulation + a
 lightweight Transformer Encoder + a deterministic rule-based safety
-scheduler, calibrated against real traffic counts from the Sapon
-Under-bridge Junction, Abeokuta. This is an Ahmadu Bello University
+scheduler, calibrated against research-informed synthetic traffic counts for a simplified
+representation of the Sapon Under-bridge Junction, Abeokuta. A field survey
+remains outstanding. This is an Ahmadu Bello University
 final-year project.
 
 ## Current phase: implementation

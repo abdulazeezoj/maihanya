@@ -1,24 +1,78 @@
-# MaHanya control assessment and traffic-warden dataset
+# MaHanya control assessment and evaluation evidence
 
 18 December 2026
 
-## Conclusion
+Data provenance and pipeline commands are maintained in [Product Flow](PRODUCT_FLOW.md#traffic-data-provenance). Runtime recording, operator labels and export contracts are in [Architecture](ARCHITECTURE.md#run-recording-and-observability). This report contains the measured controller comparisons and experiment evidence.
 
-The existing Transformer and safety scheduler do not adapt sufficiently to ordinary traffic demand. The model was trained to imitate already-applied signal phases, and the validation split allows overlapping sequences from the same simulation. The scheduler provides the emergency-priority benefit but often holds a green while another approach has waiting vehicles.
+## Selected controller and results
+
+The selected implementation is the default demand-aware automatic controller, with the reproduced Transformer checkpoint and deterministic scheduler. It includes manual green requests on the dashboard.
+Each selection is stored against the exact displayed run and tick, along with
+the original model recommendation, applied phase and scheduler reason. A
+separate export supports human decisions as model-training labels. Ordinary
+automatic control uses demand-aware advice, with the model able to
+choose between competing approaches of similar demand. Emergency priority,
+minimum green and clearance are enforced by the scheduler.
+
+The implemented controller was evaluated on 56 paired simulations using four
+new independent explicit-arrival schedules per period (seeds 11101–11104).
+These include ordinary arrivals, platoons and a strongly asymmetric demand
+case. Every offered journey completed within the 3,600-second drain horizon
+and there were zero recorded collisions or teleports.
+
+| Controller | Peak delay (s) | Peak emergency journey (s) | Off-peak delay (s) | Off-peak emergency journey (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed 20 s | 239.0 | 130.6 | 62.5 | 74.7 |
+| Fixed 30 s | 203.8 | 109.3 | 61.9 | 82.1 |
+| Fixed 40 s | 191.4 | 107.4 | 67.5 | 89.0 |
+| Original Transformer | 274.0 | 85.0 | 63.3 | 31.8 |
+| Implemented demand-aware automatic | 151.4 | 71.1 | 14.9 | 29.2 |
+| Implemented demand-aware, teacher only | 151.4 | 71.1 | 14.9 | 29.2 |
+| Implemented demand-aware with experimental retraining | 151.2 | 70.2 | 14.9 | 29.2 |
+
+Compared with the 20-second fixed baseline, the implemented controller
+reduced mean waiting plus insertion delay by approximately 36.7% in peak
+traffic and 76.2% in off-peak traffic. Emergency journey time fell by
+approximately 45.5% and 60.9%, respectively. The stronger fixed-time
+alternatives and teacher-only ablation are retained in the comparison.
+The aggregate benefits include deliberately uneven traffic stress cases.
+The original model contributes no measurable improvement over the
+demand-aware teacher in these runs, and the experimental retraining offers
+only a marginal peak improvement. The selected controller retains the reproduced
+checkpoint because the experimental checkpoint offers no substantial improvement
+across both periods. Further training data should include
+actual operator selections collected in simulation using the dashboard.
+
+The full per-run results and hashes are in [WARDEN_RESULTS.json](WARDEN_RESULTS.json).
+The Evaluation dashboard displays the recorded paired comparison for the
+selected period, sourced from this evidence. Its live evaluation action
+continues to provide a separate 900-tick comparison.
+Reproduce the implemented controller comparison from `api/` with
+`uv run python scripts/warden_evidence.py`. Pass
+`--experimental-checkpoint data/processed/warden-assessment/warden-v2-model.pt`
+to include the experimental retraining comparison. The earlier research
+harnesses and explicit routes are in the local
+`api/data/processed/warden-assessment/` review directory. The submission
+experiment is preserved as a historical baseline, with its reproduction script
+explicitly selecting the original scheduler configuration.
+
+## Development assessment
+
+The original Transformer and safety scheduler did not adapt sufficiently to ordinary traffic demand. The model was trained to imitate already-applied signal phases, and the validation split allows overlapping sequences from the same simulation. The scheduler provides the emergency-priority benefit but often holds a green while another approach has waiting vehicles.
 
 The assessment exercised 421 SUMO 1.28.0 simulations, including eight original-flow reproduction and diagnostic runs and 413 explicit-arrival runs across several independent experiments. No collision vehicle events or teleports were reported. Four initial fixed-time runs with severe approach imbalance had vehicles outstanding at the 1,800-second cutoff; those comparisons were rerun with a 3,600-second cutoff and all offered journeys completed. The final independent comparison includes every offered vehicle.
 
-We generated a traffic-warden-inspired labelled dataset containing 21,600 rows from 24 separate simulations, trained an experimental Transformer and examined a rule-enforced hybrid. A direct demand-aware policy is presently the strongest general starting point. The more explicit warden policy gives the requested small-group service behaviour and performs well under uneven demand. The experimental Transformer shows substantial peak benefits in the final stress cases but weaker off-peak adaptation. The hybrid replicated the direct warden results in the final eight cases, so there is no measured incremental model contribution in that hybrid.
+We generated a traffic-warden-inspired labelled dataset containing 21,600 rows from 24 separate simulations, trained an experimental Transformer and examined a rule-enforced hybrid. A direct demand-aware policy provided a strong starting point for the implemented demand-aware controller. The more explicit warden policy gives the requested small-group service behaviour and performs well under uneven demand. The experimental Transformer shows substantial peak benefits in the final stress cases but weaker off-peak adaptation. The hybrid replicated the direct warden results in the final eight cases, so there is no measured incremental model contribution in that hybrid.
 
-Any update to the submission needs to describe the distinct performance of the rule-based teacher, the Transformer, and the combined controller.
 
-## Original result diagnosis
+
+## Diagnosis of the original controller
 
 - The submission validation set contains 166 windows. All 166 overlap training windows from the same 1,200-tick simulation. The trained model scored 96.4% against applied-phase labels; retaining the last observed green scored 84.3%. Across all 831 labelled windows, 91.6% already had the labelled green active at the target tick. The labels exclude 353 yellow/all-red ticks.
 - The model's runtime advice includes the current observation, but training windows end one tick before the label observation. The teacher labels reflect the scheduler's output and frequently reward holding the current green.
 - In the reproduced peak run, 4 of 30 initiated phase changes had the model-accepted reason; 21 were starvation-forced, one was maximum-green-forced and four were emergency-triggered.
 - In the reproduced off-peak run, the model proposed zero different phases across 525 eligible, non-emergency green ticks. All 28 initiated phase changes came from scheduler rules. The controller spent 295 of 900 seconds with green on an empty approach while another approach had vehicles.
-- The scheduler's red timer advances even when an approach is empty. A long red timer can force a phase with no vehicles, and the default fallback holds the current green. The candidate demand-aware rule resets the red timer for empty approaches and chooses demanded approaches for starvation/max-green decisions where available.
+- In the original controller, the scheduler's red timer advanced even when an approach is empty. A long red timer can force a phase with no vehicles, and the default fallback holds the current green. The implemented demand-aware rule resets the red timer for empty approaches and chooses demanded approaches for starvation/max-green decisions where available.
 - The original network permits a single approach's green at a time. Five seconds of clearance are needed for each switch. At peak load, pipeline and departure delay matter too: frequent switching spends clearance time, while long queues can fill the simulated 150 m approach. The geometry, turn probabilities and fleet mix are assumptions pending field validation.
 - The original waiting metric averages the sum of accumulated vehicle waits on each incoming edge across time. The per-trip waiting metric is more interpretable, and the insertion delay exposes vehicles waiting before entering the simulated network. The first-seen emergency response metric also excludes pending entrance time and incomplete emergency journeys. [SUMO edge value retrieval](https://sumo.dlr.de/docs/TraCI/Edge_Value_Retrieval.html), [SUMO TripInfo output](https://sumo.dlr.de/docs/Simulation/Output/TripInfo.html), [SUMO comparative statistics](https://sumo.dlr.de/userdoc/Simulation/Output/StatisticOutput.html).
 
@@ -45,7 +99,7 @@ The final dataset contains 18 training runs and six held-out validation runs. It
 
 ## Evaluation methodology
 
-Each paired comparison receives the same explicit vehicle IDs, planned departures, routes and vehicle types, generated from the calibrated flow rates and assumed vehicle/movement mix. SUMO's microscopic dynamics still contain stochastic behaviour. Arrivals stop at 900 seconds, after which the network drains. The final eight comparisons use a 3,600-second limit and all vehicles finish. The reported delay is SUMO journey waitingTime plus departDelay, including pre-insertion waiting. Emergency journey time is duration plus departDelay. Throughput is measured during the first 900 seconds. Values are equal-weight averages of the individual run means.
+Each paired comparison receives the same explicit vehicle IDs, planned departures, routes and vehicle types, generated from the calibrated flow rates and assumed vehicle/movement mix. SUMO's microscopic dynamics still contain stochastic behaviour. Arrivals stop at 900 seconds, after which the network drains. The eight development comparisons use a 3,600-second limit and all vehicles finish. The reported delay is SUMO journey waitingTime plus departDelay, including pre-insertion waiting. Emergency journey time is duration plus departDelay. Throughput is measured during the first 900 seconds. Values are equal-weight averages of the individual run means.
 
 The ordinary fixed-time baseline uses a 20-second green, with 30- and 40-second alternatives to avoid relying on a single cycle duration. The fixed-priority comparison uses a 20-second round-robin advisor with the existing scheduler and emergency handling. Adaptive control is also compared directly against its deterministic demand-aware teacher. Gap-based actuation is an established approach for adapting green durations to demand. [SUMO actuated traffic lights](https://sumo.dlr.de/docs/Simulation/Traffic_Lights.html).
 
@@ -65,7 +119,7 @@ Four seeds per period, 2001–2004. Every offered vehicle completed.
 
 The simple longest-queue teacher can repeatedly interrupt flows and increase peak delay. The demand-aware gap advisor provides a substantially better off-peak result by reducing wasted green.
 
-### Final independent traffic-warden test
+### Development traffic-warden comparison
 
 Four new seeds per period, 10101–10104, including two ordinary/bursty and two strongly asymmetric demand schedules. Every vehicle completed under every controller. No collision vehicle events or teleports were reported.
 
@@ -112,52 +166,5 @@ Generated evidence is stored under api/data/processed/warden-assessment/. This i
 - results.json, candidate-results.json, ablation-results.json, warden-results.json, warden-v2-results.json, hybrid-results.json: per-run metrics, policy decisions, completion counts and training evidence.
 - assessment.py, candidate.py, ablation.py, warden.py, warden_v2.py, hybrid.py: experimental harnesses. They are research scripts using local SUMO and the isolated libsumo 1.28.0 package. These reproduce their experiments using the currently calibrated route files and existing submission model. hybrid.py requires the v2 experimental checkpoint. Generated route files for the latest training and evaluation cases are also present.
 
-The experiments use a dedicated review folder with separate checkpoints, route inputs, and results. The evaluation results warrant a controlled implementation revision, with a properly versioned teacher dataset and corrected training/metric contracts, followed by full backend, browser and manuscript checks.
-
-## Implemented warden-assisted controller and new results
-
-The next implementation revision adds manual green requests to the dashboard.
-Each selection is stored against the exact displayed run and tick, along with
-the original model recommendation, applied phase and scheduler reason. A
-separate export supports human decisions as model-training labels. Ordinary
-automatic control now also uses demand-aware advice, with the model able to
-choose between competing approaches of similar demand. Emergency priority,
-minimum green and clearance are enforced by the scheduler.
-
-The implemented controller was evaluated on 56 further simulations using four
-new independent explicit-arrival schedules per period (seeds 11101–11104).
-These include ordinary arrivals, platoons and a strongly asymmetric demand
-case. Every offered journey completed within the 3,600-second drain horizon
-and there were zero recorded collisions or teleports.
-
-| Controller | Peak delay (s) | Peak emergency journey (s) | Off-peak delay (s) | Off-peak emergency journey (s) |
-| --- | ---: | ---: | ---: | ---: |
-| Fixed 20 s | 239.0 | 130.6 | 62.5 | 74.7 |
-| Fixed 30 s | 203.8 | 109.3 | 61.9 | 82.1 |
-| Fixed 40 s | 191.4 | 107.4 | 67.5 | 89.0 |
-| Original Transformer | 274.0 | 85.0 | 63.3 | 31.8 |
-| Implemented demand-aware automatic | 151.4 | 71.1 | 14.9 | 29.2 |
-| Implemented demand-aware, teacher only | 151.4 | 71.1 | 14.9 | 29.2 |
-| Implemented demand-aware with experimental retraining | 151.2 | 70.2 | 14.9 | 29.2 |
-
-Compared with the 20-second fixed baseline, the implemented controller
-reduced mean waiting plus insertion delay by approximately 36.7% in peak
-traffic and 76.2% in off-peak traffic. Emergency journey time fell by
-approximately 45.6% and 60.9%, respectively. The stronger fixed-time
-alternatives and teacher-only ablation are retained in the comparison.
-The aggregate benefits include deliberately uneven traffic stress cases.
-The original model contributes no measurable improvement over the
-demand-aware teacher in these runs, and the experimental retraining offers
-only a marginal peak improvement. The next training data should include
-actual operator selections collected in simulation using the dashboard.
-
-The full per-run results and hashes are in [WARDEN_RESULTS.json](WARDEN_RESULTS.json).
-Reproduce the implemented controller comparison from `api/` with
-`uv run python scripts/warden_evidence.py`. Pass
-`--experimental-checkpoint data/processed/warden-assessment/warden-v2-model.pt`
-to include the experimental retraining comparison. The earlier research
-harnesses and explicit routes are in the local
-`api/data/processed/warden-assessment/` review directory. The submission
-experiment is preserved as a historical baseline, with its reproduction script
-explicitly selecting the original scheduler configuration.
+The experiments use a dedicated review folder with separate checkpoints, route inputs, and results. These development experiments informed the selected implementation and the paired results above.
 

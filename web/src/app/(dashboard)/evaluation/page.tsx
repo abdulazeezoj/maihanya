@@ -11,6 +11,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { EvaluationComparisonChart } from "@/components/evaluation-comparison-chart";
 import { PageHeader } from "@/components/page-header";
+import { PairedEvaluationCard } from "@/components/paired-evaluation-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -143,6 +144,7 @@ export default function EvaluationPage() {
         </Alert>
       ) : (
         <>
+          <PairedEvaluationCard key={selectedId} scenarioId={selectedId} />
           <Card size="sm">
             <CardHeader className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>

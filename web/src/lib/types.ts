@@ -136,6 +136,28 @@ export interface EvaluationMetrics {
   priorityResponseTimeSec: number;
 }
 
+export interface PairedEvaluationRow {
+  kind: string;
+  label: string;
+  runs: number;
+  delaySec: number;
+  emergencyJourneySec: number;
+  meanQueue: number;
+  throughputVehPerHour: number;
+  offered: number;
+  completed: number;
+  teleports: number;
+  collisions: number;
+}
+
+export interface PairedEvaluationEvidence {
+  scenarioId: string;
+  seeds: number[];
+  demandDurationSec: number;
+  maximumDrainHorizonSec: number;
+  rows: PairedEvaluationRow[];
+}
+
 export type ScenarioStatus = "idle" | "running" | "paused" | "completed";
 
 export interface Scenario {

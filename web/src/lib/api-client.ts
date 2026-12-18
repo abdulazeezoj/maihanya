@@ -3,6 +3,7 @@ import type {
   ManualCommand,
   ManualRequest,
   NetworkGeometry,
+  PairedEvaluationEvidence,
   Scenario,
   SchedulerDecision,
   TrafficState,
@@ -101,6 +102,10 @@ export const api = {
   getEvaluation: (scenarioId: string) =>
     apiFetch<EvaluationMetrics[]>(
       `/api/snapshots/${encodeURIComponent(scenarioId)}/evaluation`,
+    ),
+  getPairedEvaluation: (scenarioId: string) =>
+    apiFetch<PairedEvaluationEvidence | null>(
+      `/api/snapshots/${encodeURIComponent(scenarioId)}/paired-evaluation`,
     ),
 };
 
