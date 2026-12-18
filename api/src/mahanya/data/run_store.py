@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from mahanya.config import Config
-from mahanya.schemas import DecisionLogRecord
+from mahanya.schemas import DecisionLogRecord, ManualCommand
 
 
 def _sha256(path: Path) -> str | None:
@@ -35,7 +35,7 @@ def provenance(config: Config, sumocfg: Path, model_loaded: bool) -> dict[str, A
     net_file = root.find("./input/net-file")
     net_name = net_file.get("value") if net_file is not None else None
     return {
-        "record_schema_version": 1,
+        "record_schema_version": 2,
         "config": config.model_dump(mode="json"),
         "model_loaded": model_loaded,
         "model_sha256": _sha256(config.model.checkpoint_path) if model_loaded else None,
@@ -43,7 +43,7 @@ def provenance(config: Config, sumocfg: Path, model_loaded: bool) -> dict[str, A
         "sumocfg_sha256": _sha256(sumocfg),
         "route_sha256": {name: _sha256(sumocfg.parent / name) for name in routes},
         "raw_counts_sha256_at_run_start": _sha256(config.raw_counts_csv),
-        "label_provenance": "applied scheduler decision; not independently validated ground truth",
+        "label_provenance": "simulation decisions and separately recorded operator requests",
     }
 
 
@@ -66,6 +66,12 @@ class RunStore:
                     record_json TEXT NOT NULL, PRIMARY KEY (run_id, tick)
                 );
                 CREATE INDEX IF NOT EXISTS runs_started ON runs(started_at DESC);
+                CREATE TABLE IF NOT EXISTS manual_commands (
+                    id TEXT PRIMARY KEY, run_id TEXT NOT NULL,
+                    observed_tick INTEGER NOT NULL, command_json TEXT NOT NULL,
+                    FOREIGN KEY (run_id, observed_tick) REFERENCES ticks(run_id, tick)
+                );
+                CREATE INDEX IF NOT EXISTS manual_commands_run ON manual_commands(run_id);
             """)
 
     @contextmanager
@@ -102,6 +108,34 @@ class RunStore:
                 "UPDATE runs SET status=?, ended_at=? WHERE id=? AND status='running'",
                 (status, datetime.now(UTC).isoformat(), run_id),
             )
+
+    def append_manual_command(self, command: ManualCommand) -> None:
+        """Persist each explicit selection, even when superseded before the next tick."""
+        with self._connect() as conn:
+            run = conn.execute("SELECT status FROM runs WHERE id=?", (command.run_id,)).fetchone()
+            observed = conn.execute(
+                "SELECT 1 FROM ticks WHERE run_id=? AND tick=?",
+                (command.run_id, command.observed_tick),
+            ).fetchone()
+            if run is None or run["status"] != "running" or observed is None:
+                raise ValueError("The selected observation is unavailable in the active run")
+            conn.execute(
+                "INSERT INTO manual_commands VALUES (?, ?, ?, ?)",
+                (
+                    command.id,
+                    command.run_id,
+                    command.observed_tick,
+                    command.model_dump_json(by_alias=True),
+                ),
+            )
+
+    def manual_commands(self, run_id: str) -> list[ManualCommand]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT command_json FROM manual_commands WHERE run_id=? ORDER BY rowid",
+                (run_id,),
+            ).fetchall()
+        return [ManualCommand.model_validate_json(row["command_json"]) for row in rows]
 
     @staticmethod
     def _run(row: sqlite3.Row) -> dict[str, Any]:

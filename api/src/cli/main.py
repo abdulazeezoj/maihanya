@@ -20,11 +20,12 @@ from mahanya.config import get_config
 from mahanya.data.distribution_fit import fit_all, load_fit_results, save_fit_results
 from mahanya.data.ingest import load_raw_counts
 from mahanya.data.run_store import RunStore, provenance
-from mahanya.data.sequence_gen import generate_sequences
+from mahanya.data.sequence_gen import generate_sequences, generate_warden_sequences
+from mahanya.data.warden_export import export_warden
 from mahanya.evaluation import FixedTimeController, MetricsCollector, run_scenario
 from mahanya.model.infer import ModelRecommender
 from mahanya.model.train import train as train_model
-from mahanya.scenarios import get_scenario_def
+from mahanya.scenarios import SCENARIO_CATALOG, get_scenario_def
 from mahanya.scheduler import Controller
 from mahanya.schemas import DecisionLogRecord
 from mahanya.sumo.calibrate import generate_routes, write_sumocfg
@@ -109,20 +110,63 @@ def generate(
     console.print(f"Wrote {n} rows to {output}")
 
 
+@app.command("generate-warden")
+def generate_warden(
+    seed: list[int] = typer.Option(..., help="Repeat --seed for independent trajectories"),
+    num_ticks: int = typer.Option(900, min=16),
+    output: Path = typer.Option(...),
+) -> None:
+    """Generate synthetic warden labels for peak and off-peak scenarios."""
+    cfg = get_config()
+    scenarios = {
+        definition.id: cfg.simulation.sumocfg_path_for(definition.sumocfg_file)
+        for definition in SCENARIO_CATALOG.values()
+    }
+    try:
+        count = generate_warden_sequences(
+            scenarios, seed, num_ticks, cfg.scheduler, cfg.simulation.control_interval_sec, output
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"Wrote {count} observations to {output}")
+
+
 @app.command()
 def train(
     sequences_path: Path | None = typer.Option(None),
     epochs: int = typer.Option(10),
     batch_size: int = typer.Option(32),
     lr: float = typer.Option(1e-3),
+    checkpoint_path: Path | None = typer.Option(None, help="Write an experimental checkpoint"),
 ) -> None:
     """Train the transformer phase recommender."""
 
     cfg = get_config()
     sequences_path = sequences_path or cfg.sequences_path
-    result = train_model(sequences_path, cfg.model, epochs=epochs, batch_size=batch_size, lr=lr)
+    model_config = cfg.model
+    if checkpoint_path is not None:
+        model_config = model_config.model_copy(update={"checkpoint_path": checkpoint_path})
+    result = train_model(sequences_path, model_config, epochs=epochs, batch_size=batch_size, lr=lr)
     console.print(result)
-    console.print(f"Saved checkpoint to {cfg.model.checkpoint_path}")
+    console.print(f"Saved checkpoint to {model_config.checkpoint_path}")
+
+
+@app.command("export-warden")
+def export_warden_dataset(
+    run_ids: list[str] = typer.Argument(...),
+    output: Path = typer.Option(...),
+    include_held: bool = typer.Option(False, help="Include derived held-preference labels"),
+) -> None:
+    """Export warden selections and observation history from selected archived runs."""
+    try:
+        count = export_warden(
+            RunStore(get_config().dashboard.run_store_path), run_ids, output, include_held
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"Wrote {count} observations to {output}")
 
 
 @app.command()

@@ -18,7 +18,9 @@ export type Phase =
   | "WEST_YELLOW"
   | "ALL_RED";
 
-export const GREEN_PHASES: Phase[] = [
+export type GreenPhase = Extract<Phase, `${string}_GREEN`>;
+
+export const GREEN_PHASES: GreenPhase[] = [
   "NORTH_GREEN",
   "SOUTH_GREEN",
   "EAST_GREEN",
@@ -46,6 +48,7 @@ export interface VehiclePosition {
 
 export interface TrafficState {
   scenarioId: string;
+  runId?: string | null;
   tick: number;
   timestamp: string;
   approaches: TrafficDirection<ApproachState>;
@@ -85,6 +88,8 @@ export interface PhaseRecommendation {
 
 export type SchedulerReasonCode =
   | "model_accepted"
+  | "manual_accepted"
+  | "warden_accepted"
   | "min_green_hold"
   | "max_green_force"
   | "anti_starvation_force"
@@ -99,6 +104,20 @@ export interface SchedulerDecision {
   appliedPhase: Phase;
   reasonCode: SchedulerReasonCode;
   reasonDetail?: string | null;
+  manualCommand?: ManualCommand | null;
+  wardenRecommendation?: PhaseRecommendation | null;
+}
+
+export interface ManualRequest {
+  runId: string;
+  observedTick: number;
+  phase: GreenPhase | null;
+}
+
+export interface ManualCommand extends ManualRequest {
+  id: string;
+  requestedAt: string;
+  effectiveTick: number;
 }
 
 export interface DecisionLogRecord {

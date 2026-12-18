@@ -114,3 +114,50 @@ Generated evidence is stored under api/data/processed/warden-assessment/. This i
 
 The experiments use a dedicated review folder with separate checkpoints, route inputs, and results. The evaluation results warrant a controlled implementation revision, with a properly versioned teacher dataset and corrected training/metric contracts, followed by full backend, browser and manuscript checks.
 
+## Implemented warden-assisted controller and new results
+
+The next implementation revision adds manual green requests to the dashboard.
+Each selection is stored against the exact displayed run and tick, along with
+the original model recommendation, applied phase and scheduler reason. A
+separate export supports human decisions as model-training labels. Ordinary
+automatic control now also uses demand-aware advice, with the model able to
+choose between competing approaches of similar demand. Emergency priority,
+minimum green and clearance are enforced by the scheduler.
+
+The implemented controller was evaluated on 56 further simulations using four
+new independent explicit-arrival schedules per period (seeds 11101–11104).
+These include ordinary arrivals, platoons and a strongly asymmetric demand
+case. Every offered journey completed within the 3,600-second drain horizon
+and there were zero recorded collisions or teleports.
+
+| Controller | Peak delay (s) | Peak emergency journey (s) | Off-peak delay (s) | Off-peak emergency journey (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed 20 s | 239.0 | 130.6 | 62.5 | 74.7 |
+| Fixed 30 s | 203.8 | 109.3 | 61.9 | 82.1 |
+| Fixed 40 s | 191.4 | 107.4 | 67.5 | 89.0 |
+| Original Transformer | 274.0 | 85.0 | 63.3 | 31.8 |
+| Implemented demand-aware automatic | 151.4 | 71.1 | 14.9 | 29.2 |
+| Implemented demand-aware, teacher only | 151.4 | 71.1 | 14.9 | 29.2 |
+| Implemented demand-aware with experimental retraining | 151.2 | 70.2 | 14.9 | 29.2 |
+
+Compared with the 20-second fixed baseline, the implemented controller
+reduced mean waiting plus insertion delay by approximately 36.7% in peak
+traffic and 76.2% in off-peak traffic. Emergency journey time fell by
+approximately 45.6% and 60.9%, respectively. The stronger fixed-time
+alternatives and teacher-only ablation are retained in the comparison.
+The aggregate benefits include deliberately uneven traffic stress cases.
+The original model contributes no measurable improvement over the
+demand-aware teacher in these runs, and the experimental retraining offers
+only a marginal peak improvement. The next training data should include
+actual operator selections collected in simulation using the dashboard.
+
+The full per-run results and hashes are in [WARDEN_RESULTS.json](WARDEN_RESULTS.json).
+Reproduce the implemented controller comparison from `api/` with
+`uv run python scripts/warden_evidence.py`. Pass
+`--experimental-checkpoint data/processed/warden-assessment/warden-v2-model.pt`
+to include the experimental retraining comparison. The earlier research
+harnesses and explicit routes are in the local
+`api/data/processed/warden-assessment/` review directory. The submission
+experiment is preserved as a historical baseline, with its reproduction script
+explicitly selecting the original scheduler configuration.
+

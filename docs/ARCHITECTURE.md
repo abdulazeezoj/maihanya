@@ -42,6 +42,7 @@ flowchart LR
         Monitor(["Monitor live junction state"])
         Log(["View decision log (reason codes)"])
         Eval(["Run evaluation vs. fixed-time baseline"])
+        Manual(["Request a green as a traffic warden"])
         Recommend(["Recommend signal phase (model)"])
         Validate(["Validate & apply signal decision (scheduler)"])
         Preempt(["Receive priority pre-emption"])
@@ -50,6 +51,8 @@ flowchart LR
     Operator --> Monitor
     Operator --> Log
     Operator --> Eval
+    Operator --> Manual
+    Manual --> Validate
     Emergency --> Preempt
     Recommend -. include .-> Validate
     Preempt -. "extend (short-circuits the model)" .-> Validate
@@ -61,7 +64,11 @@ detected by the simulation triggers pre-emption directly, short-circuiting the
 model's own automatic phase-recommendation path. Both paths converge on a
 single use case, "Validate & apply signal decision," which is the scheduler's
 rule engine and the only path by which any signal state is ever actually
-applied.
+applied. Manual requests and demand-aware automatic advice also converge on
+this scheduler. The operator's observations and requested phases are
+persisted separately from the model outputs and applied phases, allowing
+human-labelled simulation sequences to be exported for training. See
+[Run recording](RUN_RECORDING.md) for the command and export contracts.
 
 ## Tech stack
 
@@ -279,7 +286,7 @@ an optional `config.yaml`/`.env` → CLI overrides. One config surface covers
 simulation parameters (SUMO scenario paths, control interval), model
 hyperparameters (sequence length, model dimensions), scheduler thresholds
 (minimum/maximum green seconds, anti-starvation threshold, transition interval
-lengths), and dashboard refresh interval, avoiding the retired prototype's
+lengths, demand-aware selection), and dashboard refresh interval, avoiding the retired prototype's
 pattern of scattering magic numbers (e.g. hardcoded phase maps, a hardcoded
 traffic-light id) across multiple classes.
 

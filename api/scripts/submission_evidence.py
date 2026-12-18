@@ -55,6 +55,10 @@ class ObservedClient(TraciClient):
 
 def main() -> None:
     config = get_config()
+    # Reproduce the original submission controller, before demand-aware assistance.
+    config = config.model_copy(
+        update={"scheduler": config.scheduler.model_copy(update={"demand_aware": False})}
+    )
     torch.set_num_threads(2)
     fits = fit_all(load_raw_counts(config.raw_counts_csv))
     save_fit_results(fits, config.data_dir / "processed" / "calibration.json")

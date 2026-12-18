@@ -58,6 +58,8 @@ GREEN_PHASES: tuple[Phase, ...] = (
 
 ReasonCode = Literal[
     "model_accepted",
+    "manual_accepted",
+    "warden_accepted",
     "min_green_hold",
     "max_green_force",
     "anti_starvation_force",
@@ -122,6 +124,7 @@ class TrafficState(CamelModel):
     """A single observed traffic-state snapshot for one junction tick."""
 
     scenario_id: str
+    run_id: str | None = None
     tick: int = Field(ge=0)
     timestamp: datetime
     approaches: TrafficDirection[ApproachState]
@@ -140,6 +143,25 @@ class PhaseRecommendation(CamelModel):
     phase_scores: dict[Phase, float] | None = None
 
 
+GreenPhase = Literal["NORTH_GREEN", "SOUTH_GREEN", "EAST_GREEN", "WEST_GREEN"]
+
+
+class ManualRequest(CamelModel):
+    """An operator's choice based on a particular displayed observation."""
+
+    run_id: str
+    observed_tick: int = Field(ge=0)
+    phase: GreenPhase | None
+
+
+class ManualCommand(ManualRequest):
+    """An archived action; a null phase returns control to the model."""
+
+    id: str
+    requested_at: datetime
+    effective_tick: int = Field(ge=0)
+
+
 class SchedulerDecision(CamelModel):
     """The scheduler's final, applied decision for one control-loop tick.
 
@@ -154,6 +176,8 @@ class SchedulerDecision(CamelModel):
     applied_phase: Phase
     reason_code: ReasonCode
     reason_detail: str | None = None
+    manual_command: ManualCommand | None = None
+    warden_recommendation: PhaseRecommendation | None = None
 
 
 class DecisionLogRecord(CamelModel):

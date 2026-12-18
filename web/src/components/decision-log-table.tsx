@@ -46,6 +46,8 @@ const REASON_VARIANT: Record<
   "default" | "secondary" | "destructive" | "outline"
 > = {
   model_accepted: "outline",
+  manual_accepted: "default",
+  warden_accepted: "secondary",
   min_green_hold: "secondary",
   max_green_force: "secondary",
   anti_starvation_force: "default",
@@ -54,6 +56,8 @@ const REASON_VARIANT: Record<
 
 const REASON_OPTIONS: SchedulerDecision["reasonCode"][] = [
   "model_accepted",
+  "manual_accepted",
+  "warden_accepted",
   "min_green_hold",
   "max_green_force",
   "anti_starvation_force",
@@ -79,6 +83,21 @@ const columns: ColumnDef<SchedulerDecision>[] = [
   {
     accessorKey: "appliedPhase",
     header: "Applied Phase",
+    cell: ({ row }) => (
+      <div className="flex flex-col gap-1">
+        <span>{row.original.appliedPhase}</span>
+        {row.original.manualCommand?.phase && (
+          <span className="text-xs text-muted-foreground">
+            Warden: {row.original.manualCommand.phase}
+          </span>
+        )}
+        {row.original.wardenRecommendation && (
+          <span className="text-xs text-muted-foreground">
+            Demand: {row.original.wardenRecommendation.recommendedPhase}
+          </span>
+        )}
+      </div>
+    ),
   },
   {
     accessorKey: "reasonCode",

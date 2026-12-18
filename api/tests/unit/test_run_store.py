@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -13,7 +16,8 @@ from core.app import create_app
 from core.deps import get_run_store
 from mahanya.config import get_config
 from mahanya.data.run_store import RunStore
-from mahanya.schemas import DecisionLogRecord, SchedulerDecision
+from mahanya.data.warden_export import export_warden
+from mahanya.schemas import DecisionLogRecord, ManualCommand, SchedulerDecision
 from tests.fixtures.traffic import make_traffic_state
 
 
@@ -91,3 +95,34 @@ def test_export_run_writes_ticks_and_metadata_without_overwriting(
     assert (
         runner.invoke(cli_main.app, ["export-run", run_id, "--output", str(output)]).exit_code != 0
     )
+
+
+def test_manual_commands_survive_stop_and_export_explicit_labels(tmp_path):
+    store = RunStore(tmp_path / "runs.sqlite3")
+    run = store.start("sapon-peak", 123, {})
+    for tick in range(3):
+        store.append(run, _record(tick))
+    command = ManualCommand(
+        id="choice",
+        run_id=run,
+        observed_tick=1,
+        effective_tick=3,
+        requested_at=datetime.now(UTC),
+        phase="EAST_GREEN",
+    )
+    store.append_manual_command(command)
+    store.append_manual_command(
+        command.model_copy(update={"id": "choice2", "phase": "SOUTH_GREEN"})
+    )
+    with pytest.raises(ValueError):
+        store.append_manual_command(command.model_copy(update={"observed_tick": 99}))
+    store.finish(run, "stopped")
+    assert [c.id for c in store.manual_commands(run)] == ["choice", "choice2"]
+    output = tmp_path / "warden.parquet"
+    assert export_warden(store, [run], output) == 3
+    df = pd.read_parquet(output)
+    assert df.loc[1, "raw_phase"] == "SOUTH_GREEN"
+    assert df.loc[1, "label_source"] == "operator_explicit"
+    assert df.raw_phase.notna().sum() == 1
+    with pytest.raises(ValueError):
+        export_warden(store, [run], output)

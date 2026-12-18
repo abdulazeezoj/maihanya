@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { WardenControls } from "@/components/warden-controls";
 import { useNetworkGeometry } from "@/hooks/use-network-geometry";
 import { usePolling } from "@/hooks/use-polling";
 import { useScenarioStream } from "@/hooks/use-scenario-stream";
@@ -41,6 +42,7 @@ export default function LiveStatePage() {
     POLL_INTERVAL_MS,
     [],
   );
+  const scenario = scenarios?.find((item) => item.id === selectedId);
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -56,7 +58,13 @@ export default function LiveStatePage() {
           onSelect={setSelectedId}
         />
         <Separator orientation="vertical" className="h-6" />
-        <ScenarioControls scenarioId={selectedId} onChanged={refresh} />
+        <ScenarioControls
+          scenarioId={selectedId}
+          onChanged={refresh}
+          canStartNew={
+            scenario?.status === "idle" || scenario?.status === "completed"
+          }
+        />
       </div>
 
       {selectedId && !connected && (
@@ -97,6 +105,13 @@ export default function LiveStatePage() {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
+          <WardenControls
+            key={state?.runId ?? selectedId}
+            state={state}
+            decision={decision}
+            status={scenario?.status}
+            connected={connected}
+          />
           <JunctionSummaryCards trafficState={liveState} decision={decision} />
           <DecisionComparisonCard decision={decision} />
           <ApproachStateGrid trafficState={state} />

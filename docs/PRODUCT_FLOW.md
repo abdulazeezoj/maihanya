@@ -51,24 +51,30 @@ flowchart LR
 - **Owner:** offline batch step, re-run whenever calibration data changes.
 
 ### 4. Sequence generation
-- **Input:** the calibrated SUMO scenario.
+- **Input:** the calibrated SUMO scenario and optional archived operator selections.
 - **Output:** labelled time-series traffic-state sequences (per-direction
   counts, queue length, waiting time, emergency flags, signal phase, elapsed
   phase time) suitable for supervised training.
-- **Tooling:** TraCI-driven simulation runs, logged to Parquet.
+- **Tooling:** TraCI-driven simulation runs with warden-inspired advice, or
+  archived explicit operator selections exported to Parquet. Advisory datasets
+  include the observation's run identifier and requested green phase.
 - **Owner:** offline batch step.
 
 ### 5. Model training
 - **Input:** labelled sequences from stage 4.
 - **Output:** a trained lightweight Transformer Encoder that maps a window of
   traffic state to a recommended signal phase.
-- **Tooling:** PyTorch.
+- **Tooling:** PyTorch. Advisory windows include the labelled current observation
+  and are divided into training and validation by complete run.
 - **Owner:** offline batch step; produces a versioned model artifact.
 
 ### 6. Runtime control loop
 The live loop that actually drives a simulated junction. See the detailed
 diagram below. Consumes the calibrated SUMO scenario (stage 3) and the trained
-model (stage 5); produces a live decision log.
+model (stage 5); produces a live decision log. Demand-aware advice helps clear
+idle approaches and allocate service to competing queues. A dashboard
+operator can request a green while recording a human-labelled session. Every
+request follows the same timing, fairness and priority scheduler rules.
 
 ### 7. Evaluation vs. fixed-time baseline
 - **Input:** the same calibrated scenarios, run once under the runtime control
@@ -83,7 +89,7 @@ model (stage 5); produces a live decision log.
   stage 7.
 - **Output:** a real-time-ish view of junction state, active phase, priority
   events, and the model's recommendation vs. the scheduler's actual decision;
-  plus evaluation results.
+  plus evaluation results and the traffic-warden controls.
 - **Tooling:** Next.js SPA static export with Shadcn UI, reading snapshots and
   realtime telemetry from the internal FastAPI relay under `/api/*` (see
   [Architecture](ARCHITECTURE.md#internal-api-and-dashboard) for the process boundary).

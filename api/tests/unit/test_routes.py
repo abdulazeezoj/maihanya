@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 
 from core.app import create_app
 from core.deps import get_registry
-from mahanya.schemas import Scenario, ScenarioStatus, SchedulerDecision, TrafficState
+from mahanya.schemas import (
+    DecisionLogRecord,
+    Scenario,
+    ScenarioStatus,
+    SchedulerDecision,
+    TrafficState,
+)
 from tests.fixtures.traffic import make_traffic_state
 
 
@@ -61,6 +67,13 @@ class FakeSession:
         decision = self.latest_decision()
         assert decision is not None
         return [decision] * min(limit, 3)
+
+    def latest_record(self) -> DecisionLogRecord | None:
+        state = self.latest_state()
+        decision = self.latest_decision()
+        if state is None or decision is None:
+            return None
+        return DecisionLogRecord(state=state, decision=decision)
 
 
 class FakeRegistry:

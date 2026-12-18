@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core.deps import get_run_store
 from mahanya.data.run_store import RunStore
+from mahanya.schemas import ManualCommand
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -39,3 +40,12 @@ def get_ticks(
     if store.get_run(run_id) is None:
         raise HTTPException(status_code=404, detail="run not found")
     return store.ticks(run_id, after_tick, limit)
+
+
+@router.get("/{run_id}/manual-commands")
+def get_manual_commands(
+    run_id: str, store: RunStore = Depends(get_run_store)
+) -> list[ManualCommand]:
+    if store.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="run not found")
+    return store.manual_commands(run_id)

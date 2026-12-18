@@ -17,8 +17,10 @@ from typing import Protocol
 
 from mahanya.config import SchedulerThresholds
 from mahanya.scheduler.rules import ControllerState, initial_state, tick
+from mahanya.scheduler.warden import demand_advice
 from mahanya.schemas import (
     DecisionLogRecord,
+    ManualCommand,
     Phase,
     PhaseRecommendation,
     SchedulerDecision,
@@ -66,12 +68,31 @@ class Controller:
     def state(self) -> ControllerState:
         return self._state
 
-    def step(self, traffic: TrafficState) -> SchedulerDecision:
+    def step(
+        self, traffic: TrafficState, manual_command: ManualCommand | None = None
+    ) -> SchedulerDecision:
         """Run one tick given an already-observed :class:`TrafficState`."""
 
         recommendation = self._predict(traffic)
+        warden_recommendation = None
+        if self._thresholds.demand_aware and manual_command is None:
+            advice = demand_advice(traffic, recommendation)
+            if advice is not recommendation:
+                warden_recommendation = advice
         self._state, decision = tick(
-            self._state, traffic, recommendation, self._thresholds, self._dt
+            self._state,
+            traffic,
+            recommendation,
+            self._thresholds,
+            self._dt,
+            manual_command,
+            warden_recommendation,
+        )
+        decision = decision.model_copy(
+            update={
+                "manual_command": manual_command,
+                "warden_recommendation": warden_recommendation,
+            }
         )
         self._remember(traffic)
         self._log(traffic, decision)

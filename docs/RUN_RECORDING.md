@@ -42,3 +42,46 @@ these raw run exports are not automatically fed into training. Prepare and
 validate labels, prevent overlapping runs from leaking across train/test splits,
 and record the dataset version before using them for a model. The supplied field
 counts and turning proportions are synthetic or assumed until surveyed.
+
+## Traffic-warden selections
+
+On the Live State dashboard, start a scenario (or select **New arrivals** to
+start with a different simulation seed). Select North, South, East or West
+in the Traffic warden card to request that approach's green. Reselect the
+same approach to record an explicit hold preference. Copy the run ID for
+later export using the card's button. The request
+persists across ticks until another selection or **Resume automatic**.
+The deterministic scheduler enforces timing, clearance, fairness and emergency
+priority throughout. Pause and Step can be used for deliberate observations.
+
+Each selection is archived as a distinct command, with its run ID, displayed
+observation tick, next eligible processing tick, target phase and timestamp.
+The tick record separately contains the model advice, demand-aware advice,
+active manual request and actual scheduler decision. Explicit selections are
+operator labels from a simulation session. Returning to automatic mode is
+also recorded, with an empty requested phase.
+
+The commands are available from `GET /api/runs/{run_id}/manual-commands`
+and can be exported from completed or stopped runs:
+
+```powershell
+uv run mahanya export-warden RUN_ID_1 RUN_ID_2 --output data/processed/human-warden.parquet
+uv run mahanya train --sequences-path data/processed/human-warden.parquet --checkpoint-path models/human-warden.pt
+```
+
+Explicit operator choices are labelled at the observation the operator saw.
+Use `--include-held` when repeated held preferences are appropriate for the
+training objective; these are identified as derived operator labels.
+Full-run splitting and current-inclusive sequence windows keep independent
+advisory training and validation runs separate. Collect sufficiently many
+varied sessions to cover ordinary decisions, transitions, sustained queues
+and small arriving groups.
+
+For simulated teacher labels, use:
+
+```powershell
+uv run mahanya generate-warden --seed 3001 --seed 3002 --seed 3003 --seed 3004 --output data/processed/synthetic-warden.parquet
+```
+
+Synthetic teacher requests and human selections carry distinct label-source
+values in their exported data.

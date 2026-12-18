@@ -19,6 +19,8 @@ import type { SchedulerDecision, TrafficState } from "@/lib/types";
 
 const REASON_LABELS: Record<string, string> = {
   model_accepted: "Model accepted",
+  manual_accepted: "Warden request accepted",
+  warden_accepted: "Demand-aware advice accepted",
   min_green_hold: "Min green hold",
   max_green_force: "Max green force",
   anti_starvation_force: "Anti-starvation",

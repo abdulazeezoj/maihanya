@@ -19,6 +19,7 @@ from mahanya.config import SchedulerThresholds
 from mahanya.schemas import (
     GREEN_PHASES,
     ApproachDirection,
+    ManualCommand,
     Phase,
     PhaseRecommendation,
     ReasonCode,
@@ -116,6 +117,11 @@ def _decide_target(
     """Choose the desired green phase and why, ignoring minimum-green gating."""
 
     current_direction = GREEN_TO_DIRECTION[state.current_phase]
+    demanded = [
+        direction
+        for direction in DIRECTION_ORDER
+        if direction != current_direction and traffic.approaches.get(direction).vehicle_count > 0
+    ]
 
     if emergency_direction is not None and emergency_direction != current_direction:
         target = DIRECTION_TO_GREEN[emergency_direction]
@@ -133,7 +139,11 @@ def _decide_target(
         )
 
     if state.phase_elapsed_sec >= thresholds.max_green_sec:
-        target_direction = _most_starved_direction(state.direction_wait_sec, current_direction)
+        target_direction = (
+            max(demanded, key=lambda d: state.direction_wait_sec[d])
+            if thresholds.demand_aware and demanded
+            else _most_starved_direction(state.direction_wait_sec, current_direction)
+        )
         return (
             DIRECTION_TO_GREEN[target_direction],
             "max_green_force",
@@ -147,10 +157,11 @@ def _decide_target(
         d
         for d in DIRECTION_ORDER
         if d != current_direction
+        and (not thresholds.demand_aware or d in demanded)
         and state.direction_wait_sec[d] > thresholds.anti_starvation_wait_sec
     ]
     if starved:
-        target_direction = _most_starved_direction(state.direction_wait_sec, current_direction)
+        target_direction = max(starved, key=lambda d: state.direction_wait_sec[d])
         return (
             DIRECTION_TO_GREEN[target_direction],
             "anti_starvation_force",
@@ -176,6 +187,8 @@ def tick(
     recommendation: PhaseRecommendation | None,
     thresholds: SchedulerThresholds,
     dt: float,
+    manual_command: ManualCommand | None = None,
+    warden_recommendation: PhaseRecommendation | None = None,
 ) -> tuple[ControllerState, SchedulerDecision]:
     """Advance the scheduler by one control-loop tick.
 
@@ -184,6 +197,10 @@ def tick(
     """
 
     direction_wait_sec = _advance_wait_clock(state, dt)
+    if thresholds.demand_aware:
+        for direction in DIRECTION_ORDER:
+            if traffic.approaches.get(direction).vehicle_count == 0:
+                direction_wait_sec[direction] = 0.0
     phase_elapsed_sec = state.phase_elapsed_sec + dt
     working = replace(
         state, phase_elapsed_sec=phase_elapsed_sec, direction_wait_sec=direction_wait_sec
@@ -193,9 +210,22 @@ def tick(
         return _advance_transition(working, recommendation, thresholds, traffic)
 
     emergency_direction = detect_emergency(traffic)
+    requested = warden_recommendation or recommendation
+    if manual_command is not None and manual_command.phase is not None:
+        requested = PhaseRecommendation(recommended_phase=manual_command.phase, confidence=1.0)
     target, reason_code, reason_detail = _decide_target(
-        working, traffic, recommendation, thresholds, emergency_direction
+        working, traffic, requested, thresholds, emergency_direction
     )
+    if (
+        manual_command is not None
+        and manual_command.phase is not None
+        and reason_code == "model_accepted"
+    ):
+        reason_code = "manual_accepted"
+        reason_detail = f"Operator requested {target}"
+    elif warden_recommendation is not None and reason_code == "model_accepted":
+        reason_code = "warden_accepted"
+        reason_detail = f"Demand-aware advice requested {target}"
 
     if target == working.current_phase:
         new_state = replace(working, target_green=target)

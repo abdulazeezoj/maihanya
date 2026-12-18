@@ -8,6 +8,7 @@ would be a circular import at startup.
 from __future__ import annotations
 
 import logging
+import threading
 from functools import lru_cache
 
 from core.simulation import ScenarioSession
@@ -48,23 +49,28 @@ class SessionRegistry:
 
     def __init__(self) -> None:
         self._sessions: dict[str, ScenarioSession] = {}
+        self._lock = threading.RLock()
 
     def get_or_create(self, scenario_id: str) -> ScenarioSession:
-        if scenario_id not in self._sessions:
-            settings = get_settings()
-            scenario_def = get_scenario_def(scenario_id)
-            self._sessions[scenario_id] = ScenarioSession(
-                settings, scenario_def, get_model(), settings.dashboard.decision_log_path
-            )
-        return self._sessions[scenario_id]
+        with self._lock:
+            if scenario_id not in self._sessions:
+                settings = get_settings()
+                scenario_def = get_scenario_def(scenario_id)
+                self._sessions[scenario_id] = ScenarioSession(
+                    settings, scenario_def, get_model(), settings.dashboard.decision_log_path
+                )
+            return self._sessions[scenario_id]
 
     def existing(self, scenario_id: str) -> ScenarioSession | None:
-        return self._sessions.get(scenario_id)
+        with self._lock:
+            return self._sessions.get(scenario_id)
 
     def all_statuses(self) -> dict[str, ScenarioStatus]:
-        return {
-            scenario_id: session.scenario.status for scenario_id, session in self._sessions.items()
-        }
+        with self._lock:
+            return {
+                scenario_id: session.scenario.status
+                for scenario_id, session in self._sessions.items()
+            }
 
 
 _registry = SessionRegistry()

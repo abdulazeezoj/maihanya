@@ -7,12 +7,14 @@ assertions; accuracy is an evaluation concern, not a unit-test concern
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
 from mahanya.config import ModelConfig
 from mahanya.model.features import FEATURE_DIM, features_from_row, traffic_state_to_features
 from mahanya.model.infer import ModelRecommender
+from mahanya.model.train import SequenceDataset
 from mahanya.model.transformer import PhaseTransformer
 from mahanya.schemas import GREEN_PHASES
 from tests.fixtures.traffic import make_traffic_state
@@ -88,3 +90,21 @@ def test_model_recommender_rejects_empty_history(model_config, tmp_path):
     recommender = ModelRecommender.load(checkpoint_path, model_config)
     with pytest.raises(ValueError, match="history"):
         recommender.predict([])
+
+
+def test_warden_windows_include_current_observation_and_preserve_run_boundaries():
+    from mahanya.data.sequence_gen import _flatten
+
+    rows = []
+    for run_id in ("first", "second"):
+        for tick in range(4):
+            state = make_traffic_state(tick=tick)
+            row = _flatten(state, "NORTH_GREEN")
+            row.update(run_id=run_id, raw_phase="EAST_GREEN" if tick == 3 else None)
+            rows.append(row)
+    dataset = SequenceDataset(pd.DataFrame(rows), sequence_length=4)
+    assert len(dataset) == 2
+    assert dataset.run_ids == ["first", "second"]
+    features, label = dataset[0]
+    np.testing.assert_allclose(features[-1].numpy(), features_from_row(rows[3]))
+    assert GREEN_PHASES[label.item()] == "EAST_GREEN"

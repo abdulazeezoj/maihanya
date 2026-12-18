@@ -35,9 +35,11 @@ def test_control_loop_runs_a_short_scenario_end_to_end():
 
     assert len(decisions) == 60
     reason_codes = Counter(d.reason_code for d in decisions)
-    # Every decision uses one of the five documented reason codes.
+    # Every decision uses a documented reason code.
     assert set(reason_codes) <= {
         "model_accepted",
+        "manual_accepted",
+        "warden_accepted",
         "min_green_hold",
         "max_green_force",
         "anti_starvation_force",

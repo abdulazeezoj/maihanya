@@ -83,3 +83,49 @@ def generate_sequences(
     output.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(output, index=False)
     return len(df)
+
+
+def generate_warden_sequences(
+    scenarios: dict[str, Path],
+    seeds: list[int],
+    num_ticks: int,
+    thresholds: SchedulerThresholds,
+    dt: float,
+    output: Path,
+) -> int:
+    """Collect demand-aware teacher requests across independent simulation runs."""
+    if len(set(seeds)) < 2:
+        raise ValueError("Provide at least two distinct generation seeds")
+    if output.exists():
+        raise ValueError(f"Output already exists: {output}")
+    thresholds = thresholds.model_copy(update={"demand_aware": True})
+    rows: list[dict[str, object]] = []
+    for scenario_id, sumocfg in scenarios.items():
+        for seed in dict.fromkeys(seeds):
+            run_id = f"warden-{scenario_id}-{seed}"
+            client = TraciClient(sumocfg, seed=seed, step_length=dt, label=run_id)
+            controller = Controller(thresholds, dt=dt)
+            client.start()
+            try:
+                for t in range(num_ticks):
+                    if not client.time_remaining():
+                        break
+                    state = client.observe(scenario_id, t)
+                    decision = controller.step(state)
+                    row = _flatten(state, decision.applied_phase)
+                    advice = decision.warden_recommendation
+                    row.update(
+                        run_id=run_id,
+                        seed=seed,
+                        raw_phase=advice.recommended_phase if advice else None,
+                        label_source="synthetic_warden" if advice else None,
+                        scheduler_reason=decision.reason_code,
+                    )
+                    rows.append(row)
+                    client.apply(decision.applied_phase)
+                    client.advance()
+            finally:
+                client.close()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_parquet(output, index=False)
+    return len(rows)
