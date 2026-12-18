@@ -1,40 +1,68 @@
 {
-  "version": 2,
   "skills": {
+    "docx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "20881307726dc87b9a1b0b2f9770ae869c2753081faedb5f89249d89a94e30a2",
+      "skillPath": "skills/docx/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
     "migrate-radix-to-base": {
-      "source": "shadcn-ui/ui",
       "commit": "bfa64ff4d1cb7317d2403ecb176df6826d4caffc",
-      "sourceType": "github",
+      "computedHash": "7644de21e9aa533904def58c30f809ae6574c3cabc6396ab8b03dee751e8ffbe",
       "skillPath": "skills/migrate-radix-to-base/SKILL.md",
-      "computedHash": "7644de21e9aa533904def58c30f809ae6574c3cabc6396ab8b03dee751e8ffbe"
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
+    },
+    "pdf": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "c9c58ce1e1c334d4beb50dfe97aee27aee1d074aed17b3aa1df03b8982028200",
+      "skillPath": "skills/pdf/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "pixijs": {
-      "source": "pixijs/pixijs-skills",
       "commit": "93784384269b1d8677fb2ae166c81d750cba4281",
-      "sourceType": "github",
+      "computedHash": "07c27f721df5b1ddf896548054022ded991da53d4e796b9c8c73c2221e6ac11e",
       "skillPath": "skills/pixijs/SKILL.md",
-      "computedHash": "07c27f721df5b1ddf896548054022ded991da53d4e796b9c8c73c2221e6ac11e"
+      "source": "pixijs/pixijs-skills",
+      "sourceType": "github"
     },
     "pixijs-3d": {
-      "source": "pixijs/pixijs-skills",
       "commit": "93784384269b1d8677fb2ae166c81d750cba4281",
-      "sourceType": "github",
+      "computedHash": "e0c34b9a3d0258726dae2919b061dde079c3a6b20d0fc92c68b3d42e0179c27c",
       "skillPath": "skills/pixijs-3d/SKILL.md",
-      "computedHash": "e0c34b9a3d0258726dae2919b061dde079c3a6b20d0fc92c68b3d42e0179c27c"
+      "source": "pixijs/pixijs-skills",
+      "sourceType": "github"
     },
     "playwright-cli": {
-      "source": "microsoft/playwright-cli",
       "commit": "c872a33cec77fa03c28fa7c6d1ad99d15d04ce42",
-      "sourceType": "github",
+      "computedHash": "54c3f1e47b2566ecc3a2c1515823f77f4609edfe8029351924311dafc0d2ba66",
       "skillPath": "skills/playwright-cli/SKILL.md",
-      "computedHash": "54c3f1e47b2566ecc3a2c1515823f77f4609edfe8029351924311dafc0d2ba66"
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github"
+    },
+    "pptx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "e3c37c284de3a271a7e135d0cea5ead7cfaf002b83719d72e958963ccc5dd52f",
+      "skillPath": "skills/pptx/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "shadcn": {
-      "source": "shadcn-ui/ui",
       "commit": "bfa64ff4d1cb7317d2403ecb176df6826d4caffc",
-      "sourceType": "github",
+      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8"
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
+    },
+    "xlsx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "5100b54957a73ce2cb55933b224a483793f5f71555a181f287f43f94a9c1e149",
+      "skillPath": "skills/xlsx/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
