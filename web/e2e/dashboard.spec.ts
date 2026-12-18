@@ -162,6 +162,138 @@ test("live junction view renders a Pixi canvas once a scenario's geometry loads"
   await expect(junction.locator("canvas")).toBeVisible();
 });
 
+test("direction guide stays fixed while the map zooms and pans", async ({
+  page,
+}) => {
+  await page.route("**/api/scenarios/*/network", (route) =>
+    route.fulfill({ json: NETWORK_GEOMETRY }),
+  );
+  await page.route("**/api/scenarios", (route) =>
+    route.fulfill({ json: SCENARIOS }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox", { name: /select scenario/i }).click();
+  await page
+    .getByRole("option", { name: /Sapon Under-bridge: Peak Hour/i })
+    .click();
+  const guide = page.getByTestId("junction-directions");
+  const canvas = page
+    .getByRole("img", { name: /live junction simulation/i })
+    .locator("canvas");
+  await expect(guide).toHaveText(/^N ↑$/);
+  const relativePosition = () =>
+    guide.evaluate((element) => {
+      const guideBox = element.getBoundingClientRect();
+      const hostBox = element.closest('[role="img"]')?.getBoundingClientRect();
+      if (!hostBox) throw new Error("Missing junction host");
+      return { x: guideBox.x - hostBox.x, y: guideBox.y - hostBox.y };
+    });
+  const before = await relativePosition();
+  await page.locator('button[aria-label="Zoom out"]').click();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Missing canvas");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 35,
+    box.y + box.height / 2 + 20,
+  );
+  await page.mouse.up();
+  const after = await relativePosition();
+  expect(after.x).toBeCloseTo(before.x, 1);
+  expect(after.y).toBeCloseTo(before.y, 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const guideBox = await guide.boundingBox();
+  const controlBox = await page
+    .locator('button[aria-label="Zoom out"]')
+    .boundingBox();
+  if (!guideBox || !controlBox)
+    throw new Error("Missing guide or zoom control");
+  expect(guideBox.y + guideBox.height).toBeLessThanOrEqual(controlBox.y);
+});
+
+test("road arms remain paved where they meet the junction at multiple zoom levels", async ({
+  page,
+}) => {
+  await page.route("**/api/scenarios/*/network", (route) =>
+    route.fulfill({ json: NETWORK_GEOMETRY }),
+  );
+  await page.route("**/api/scenarios", (route) =>
+    route.fulfill({ json: SCENARIOS }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox", { name: /select scenario/i }).click();
+  await page
+    .getByRole("option", { name: /Sapon Under-bridge: Peak Hour/i })
+    .click();
+  const canvas = page
+    .getByRole("img", { name: /live junction simulation/i })
+    .locator("canvas");
+  await expect(canvas).toBeVisible();
+  for (const zoom of [5, 5 / 1.5]) {
+    if (zoom < 5) await page.locator('button[aria-label="Zoom out"]').click();
+    await expect
+      .poll(
+        async () => {
+          const png = await canvas.screenshot();
+          return page.evaluate(
+            async ({ data, zoomLevel }) => {
+              const image = new Image();
+              image.src = `data:image/png;base64,${data}`;
+              await image.decode();
+              const probe = document.createElement("canvas");
+              probe.width = image.width;
+              probe.height = image.height;
+              const ctx = probe.getContext("2d");
+              if (!ctx) throw new Error("Canvas 2D unavailable");
+              ctx.drawImage(image, 0, 0);
+              const scale =
+                (Math.min(image.width, image.height) / 300) * 0.9 * zoomLevel;
+              const cx = image.width / 2;
+              const cy = image.height / 2;
+              const paved = [
+                [1.6, -5],
+                [1.6, 5],
+                [-5, 1.6],
+                [5, 1.6],
+                [-3.6, -3.6],
+                [-3.6, 3.6],
+                [3.6, -3.6],
+                [3.6, 3.6],
+              ].every(([x, y]) => {
+                const [r, g, b] = ctx.getImageData(
+                  Math.round(cx + x * scale),
+                  Math.round(cy + y * scale),
+                  1,
+                  1,
+                ).data;
+                return r < 70 && g < 70 && b < 70;
+              });
+              const outside = [
+                [-6.5, -6.5],
+                [-6.5, 6.5],
+                [6.5, -6.5],
+                [6.5, 6.5],
+              ].every(([x, y]) => {
+                const [r, g, b] = ctx.getImageData(
+                  Math.round(cx + x * scale),
+                  Math.round(cy + y * scale),
+                  1,
+                  1,
+                ).data;
+                return g > r && g > b && g > 70;
+              });
+              return paved && outside;
+            },
+            { data: png.toString("base64"), zoomLevel: zoom },
+          );
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+  }
+});
+
 test("decision log page renders decisions with a dash for bypassed recommendations", async ({
   page,
 }) => {

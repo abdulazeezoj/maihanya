@@ -21,7 +21,7 @@ describe("DecisionComparisonCard", () => {
     expect(screen.getByText(/matched recommendation/i)).toBeInTheDocument();
   });
 
-  it("labels the recommendation as bypassed and shows 'overridden' for an emergency pre-emption", () => {
+  it("labels the recommendation as bypassed and the applied phase as a scheduler decision during emergency pre-emption", () => {
     const decision = makeDecision({
       recommendation: null,
       appliedPhase: "EAST_GREEN",
@@ -32,10 +32,24 @@ describe("DecisionComparisonCard", () => {
     expect(
       screen.getByText(/bypassed \(emergency pre-emption\)/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/overridden/i)).toBeInTheDocument();
+    expect(screen.getByText(/scheduler decision/i)).toBeInTheDocument();
     expect(
       screen.getByText("Emergency vehicle detected on east approach"),
     ).toBeInTheDocument();
+  });
+
+  it("does not label a missing model recommendation as emergency pre-emption", () => {
+    render(
+      <DecisionComparisonCard
+        decision={makeDecision({
+          recommendation: null,
+          reasonCode: "model_accepted",
+        })}
+      />,
+    );
+    expect(screen.getByText(/no recommendation/i)).toBeInTheDocument();
+    expect(screen.getByText(/scheduler decision/i)).toBeInTheDocument();
+    expect(screen.queryByText(/bypassed/i)).not.toBeInTheDocument();
   });
 
   it("shows 'overridden' when the applied phase differs from the recommendation", () => {

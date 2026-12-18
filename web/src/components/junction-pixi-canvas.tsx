@@ -5,32 +5,28 @@ import {
   MagnifyingGlassMinusIcon,
   MagnifyingGlassPlusIcon,
 } from "@phosphor-icons/react";
-import { Application, Container, Graphics, Text } from "pixi.js";
+import { Application, Container, Graphics } from "pixi.js";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   congestionColor,
   congestionLevel,
-  crosswalkAnchors,
-  DIRECTION_LABEL,
   DIRECTIONS,
-  directionLabelAnchors,
   junctionCenter,
   junctionPavementOutline,
   offsetRibbon,
+  roadCenterline,
+  shortestAngleDelta,
   signalPositions,
   signalStateFor,
   toSceneSpace,
+  VEHICLE_COLOR,
   VEHICLE_SHAPE,
-  VEHICLE_SIZE_SCALE,
+  vehicleDisplayPose,
+  vehicleExitTarget,
 } from "@/lib/junction-scene";
-import type {
-  ApproachDirection,
-  NetworkGeometry,
-  TrafficState,
-  VehicleType,
-} from "@/lib/types";
+import type { NetworkGeometry, TrafficState, VehicleType } from "@/lib/types";
 
 // This canvas is a faithful, always-the-same-look replica of SUMO-GUI's own
 // top-down rendering: green grass, dark asphalt, white lane paint, a short
@@ -48,14 +44,10 @@ const SIGNAL_COLOR: Record<"red" | "yellow" | "green", number> = {
   yellow: 0xeab308,
   green: 0x22c55e,
 };
-const VEHICLE_FILL = 0xffcc33;
 const VEHICLE_OUTLINE = 0x3a2b00;
-const EMERGENCY_FILL = 0xef4444;
 const EMERGENCY_BEACON = [0xef4444, 0x3b82f6];
-const LABEL_FILL = 0xffffff;
-const LABEL_STROKE = 0x1a1a1a;
 
-const TWEEN_MS = 900;
+const TWEEN_MS = 1000;
 const EMERGENCY_BEACON_PERIOD_MS = 600;
 
 // Typical single-approach green window used only to give the phase-elapsed
@@ -68,55 +60,30 @@ const PHASE_PROGRESS_REFERENCE_SEC = 30;
 // never runs flush to the frame edge; leaves a grass margin on every side.
 const FRAME_MARGIN = 0.9;
 
-// The calibrated Sapon network models exactly one lane each way per
-// approach; that's the real, simulated geometry, and vehicle positions
-// always come from that single lane. LANES_PER_DIRECTION is a purely
-// cosmetic widening of the drawn carriageway into a multi-lane road (the
-// look of the reference SUMO-GUI capture this was redesigned to match),
-// not a claim that the simulation itself models extra lanes.
-const LANE_WIDTH_RATIO = 0.055;
-const LANES_PER_DIRECTION = 3;
+// One lane in each direction, using the network's physical lane width.
+const LANES_PER_DIRECTION = 1;
+const ARM_REACH_RATIO = 1.98;
 
-// How far the cosmetic pavement plaza reaches past each arm's shared
-// corner notch, as a multiple of one direction's lane block width. Kept
-// deliberately small (rather than the ~1.5x a literal SUMO junction mouth
-// would suggest) because every other near-junction feature (signal
-// ticks, lane arrows, the crosswalk) is anchored past this reach and
-// stacks on top of it; a wide plaza just for its own sake eats into the
-// only real budget available for open, "car is actually driving here"
-// road, since the network's real per-arm length is fixed by the
-// calibrated SUMO net and can't grow to compensate.
-const ARM_REACH_RATIO = 0.85;
-
-// Gap between the lane arrows and the crosswalk, as a multiple of one
-// lane's own width; see ARM_REACH_RATIO for why this is kept tight
-// rather than generous.
-const CROSSWALK_GAP_RATIO = 0.3;
-
-function laneWidthFor(bounds: NetworkGeometry["bounds"]): number {
-  return (
-    Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) *
-    LANE_WIDTH_RATIO
-  );
+function laneWidthFor(geometry: NetworkGeometry): number {
+  return geometry.lanes.find((lane) => lane.kind === "in")?.widthMeters ?? 3.2;
 }
 
-/** One direction's full lane block (all `LANES_PER_DIRECTION` lanes combined). */
-function roadWidthFor(bounds: NetworkGeometry["bounds"]): number {
-  return laneWidthFor(bounds) * LANES_PER_DIRECTION;
+function roadWidthFor(geometry: NetworkGeometry): number {
+  return laneWidthFor(geometry) * LANES_PER_DIRECTION;
 }
 
 /**
  * The cosmetic pavement plaza's own size, shared between `drawStatic` (which
  * draws it) and `drawSignals` (which needs to know where its outer edge
  * is): the real network's inbound lanes connect only a few units from the
- * junction center, but the widened, multi-lane carriageway this canvas
- * draws is anchored on `armReach` out from the center instead, so
- * anything meant to sit "just past the plaza" (signal ticks, the
- * crosswalk) has to measure from the center + `armReach`, not from the
+ * junction center. The rendered carriageway and stop marks are anchored
+ * on `armReach` out from the center, so
+ * anything meant to sit "just past the plaza" (signal ticks and arrows)
+ * has to measure from the center + `armReach`, not from the
  * real, close-in stop line.
  */
-function pavementGeometryFor(bounds: NetworkGeometry["bounds"]) {
-  const roadWidth = roadWidthFor(bounds);
+function pavementGeometryFor(geometry: NetworkGeometry) {
+  const roadWidth = roadWidthFor(geometry);
   return {
     roadWidth,
     armReach: roadWidth * ARM_REACH_RATIO,
@@ -126,9 +93,8 @@ function pavementGeometryFor(bounds: NetworkGeometry["bounds"]) {
 
 /**
  * The per-lane signal tick's own size, shared between `drawSignals` (which
- * draws the ticks) and `drawStatic` (which draws the lane arrows and
- * crosswalk right after them) so those line up exactly where the ticks
- * end. Each tick is laid crosswise over its own single lane: `span` is
+ * draws the ticks) and `drawStatic` (which draws the lane arrows)
+ * so the two line up. Each tick is laid crosswise over its own single lane: `span` is
  * how far it reaches across the lane (perpendicular to travel) and
  * `thickness` is how deep it is along the lane (parallel to travel, kept
  * small so it reads as a stop-line mark, not a speed bump).
@@ -136,21 +102,18 @@ function pavementGeometryFor(bounds: NetworkGeometry["bounds"]) {
 function signalTickGeometryFor(laneWidth: number) {
   return {
     span: laneWidth * 0.78,
-    thickness: laneWidth * 0.32,
+    thickness: laneWidth * 0.12,
     gap: laneWidth * 0.15,
   };
 }
 
 /**
- * A lane-direction arrow's size: the shaft+head painted on each lane
- * between its signal tick and the crosswalk, showing which way that lane
- * travels (this network has no per-lane turn restrictions, so every lane
- * gets a straight-ahead arrow).
+ * Size of the permitted-movement arrows painted before each signal.
  */
 function laneArrowGeometryFor(laneWidth: number) {
   return {
-    length: laneWidth * 1.1,
-    width: laneWidth * 0.5,
+    length: laneWidth * 0.28,
+    width: laneWidth * 0.14,
     gap: laneWidth * 0.25,
   };
 }
@@ -229,10 +192,6 @@ function fitTransform(
   };
 }
 
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -242,6 +201,7 @@ function clamp(value: number, min: number, max: number): number {
 // how far in a viewer can get before individual lanes and vehicles fill
 // the frame.
 const MIN_ZOOM_LEVEL = 1;
+const DEFAULT_ZOOM_LEVEL = 5;
 const MAX_ZOOM_LEVEL = 6;
 const WHEEL_ZOOM_SENSITIVITY = 0.0016;
 const ZOOM_BUTTON_STEP = 1.5;
@@ -264,10 +224,6 @@ function clampPan(
   const maxX = (sceneW / 2) * (1 - 1 / zoom);
   const maxY = (sceneH / 2) * (1 - 1 / zoom);
   return { x: clamp(pan.x, -maxX, maxX), y: clamp(pan.y, -maxY, maxY) };
-}
-
-function shortestAngleDelta(from: number, to: number): number {
-  return ((((to - from + 180) % 360) + 540) % 360) - 180;
 }
 
 /** Perpendicular unit normal of a single straight segment (left of travel direction). */
@@ -405,8 +361,13 @@ interface VehicleSprite {
   toX: number;
   toY: number;
   toRotation: number;
+  fromLength: number;
+  toLength: number;
+  width: number;
+  halfShapeLength: number;
   startedAt: number;
   removing: boolean;
+  exitAtEdge: boolean;
 }
 
 export function JunctionPixiCanvas({
@@ -422,10 +383,6 @@ export function JunctionPixiCanvas({
   const congestionLayerRef = React.useRef<Graphics | null>(null);
   const signalLayerRef = React.useRef<Container | null>(null);
   const vehicleLayerRef = React.useRef<Container | null>(null);
-  const labelLayerRef = React.useRef<Container | null>(null);
-  const labelTextsRef = React.useRef<Partial<Record<ApproachDirection, Text>>>(
-    {},
-  );
   const signalGraphicsRef = React.useRef<Partial<Record<string, Graphics>>>({});
   const vehiclesRef = React.useRef<Map<string, VehicleSprite>>(new Map());
   const geometryRef = React.useRef(geometry);
@@ -438,7 +395,7 @@ export function JunctionPixiCanvas({
   // be null when that continuation runs. Reading through this ref instead
   // always sees the latest value, regardless of when the promise resolves.
   const trafficStateRef = React.useRef(trafficState);
-  const zoomRef = React.useRef(MIN_ZOOM_LEVEL);
+  const zoomRef = React.useRef(DEFAULT_ZOOM_LEVEL);
   const panRef = React.useRef({ x: 0, y: 0 });
   const viewControlsRef = React.useRef<{
     zoomIn: () => void;
@@ -446,7 +403,7 @@ export function JunctionPixiCanvas({
     reset: () => void;
   } | null>(null);
   const cleanupInteractionRef = React.useRef<(() => void) | null>(null);
-  const [zoomPct, setZoomPct] = React.useState(100);
+  const [zoomPct, setZoomPct] = React.useState(DEFAULT_ZOOM_LEVEL * 100);
 
   geometryRef.current = geometry;
   trafficStateRef.current = trafficState;
@@ -457,7 +414,7 @@ export function JunctionPixiCanvas({
     if (!app || !scene) return;
     const geo = geometryRef.current;
     const { bounds } = geo;
-    const { roadWidth, armReach, cornerRadius } = pavementGeometryFor(bounds);
+    const { roadWidth, armReach, cornerRadius } = pavementGeometryFor(geo);
 
     scene.clear();
 
@@ -484,26 +441,14 @@ export function JunctionPixiCanvas({
       scene.roundShape(scenePavement, 0).fill(ASPHALT);
     }
 
-    const laneWidth = laneWidthFor(bounds);
+    const laneWidth = laneWidthFor(geo);
     const center = junctionCenter(geo);
 
-    // Reading outward from the junction center: the pavement plaza (out to
-    // `armReach`), then each lane's signal tick (drawn in `drawSignals`),
-    // then a straight-ahead direction arrow on each lane, then the zebra
-    // crossing, then the regular dashed lane markings and approaching
-    // traffic: the same stop-line layout real SUMO-GUI renders. All of it
-    // anchored `armReach` + gaps out from the junction *center*, not the
-    // real (much closer-in) SUMO stop line; see `pavementGeometryFor`.
+    // Signals and direction arrows share the same distance from the center.
     const tick = signalTickGeometryFor(laneWidth);
     const arrow = laneArrowGeometryFor(laneWidth);
     const tickOuterEdge = armReach + tick.gap + tick.thickness;
     const arrowCenterDistance = tickOuterEdge + arrow.gap + arrow.length / 2;
-    const arrowOuterEdge = arrowCenterDistance + arrow.length / 2;
-    const crossGap = laneWidth * CROSSWALK_GAP_RATIO;
-    const crosswalkDepth = laneWidth * 1.2;
-    const crosswalkDistance = arrowOuterEdge + crossGap + crosswalkDepth / 2;
-    const crosswalkNearDistance = crosswalkDistance - crosswalkDepth / 2;
-    const crosswalkFarDistance = crosswalkDistance + crosswalkDepth / 2;
 
     for (const direction of DIRECTIONS) {
       // Both directions of travel share one drawn carriageway, built from
@@ -514,7 +459,10 @@ export function JunctionPixiCanvas({
         (lane) => lane.direction === direction && lane.kind === "in",
       );
       if (!inLane) continue;
-      const scenePoints = inLane.shape.map((pt) => toSceneSpace(bounds, pt));
+      // The centered ribbon reaches the junction so grass cannot show through.
+      const scenePoints = roadCenterline(geo, inLane).map((point) =>
+        toSceneSpace(bounds, point),
+      );
       const ribbon = offsetRibbon(scenePoints, roadWidth * 2);
       if (ribbon.length > 0) {
         scene.poly(ribbon.flat()).fill(ASPHALT);
@@ -529,9 +477,7 @@ export function JunctionPixiCanvas({
       // Travel direction (into the junction) and its outward reverse, plus
       // how far the real lane's own outer endpoint sits from the junction
       // center: everything below is parameterized as `center + outward *
-      // distance` so the lane arrows/crosswalk/tick geometry all line up
-      // exactly, and so the lane dividers can be skipped across the
-      // crosswalk's own span instead of running straight through it.
+      // distance` so the lane arrows and signal geometry line up exactly.
       const outerMap = inLane.shape[0];
       const innerMap = inLane.shape[inLane.shape.length - 1];
       const tx = innerMap[0] - outerMap[0];
@@ -551,16 +497,8 @@ export function JunctionPixiCanvas({
           center.y + outwardVec[1] * distance,
         ]);
 
-      // Lane dividers only across the two stretches of road that aren't
-      // the crosswalk: from the plaza edge out to just before the
-      // crossing, then from just past it out to where the real lane data
-      // ends. Drawing them the full length (as the crosswalk stripes were
-      // then painted over) left the dashes and centerline showing through
-      // the gaps *between* the zebra stripes.
-      const dividerSpans: [number, number][] = [
-        [armReach, crosswalkNearDistance],
-        [crosswalkFarDistance, outerDist],
-      ];
+      // The centerline runs continuously up each arm to the junction mouth.
+      const dividerSpans: [number, number][] = [[tickOuterEdge, outerDist]];
       for (const [nearD, farD] of dividerSpans) {
         if (farD <= nearD) continue;
         const [x1, y1] = pointAt(nearD);
@@ -618,9 +556,7 @@ export function JunctionPixiCanvas({
         }
       }
 
-      // One straight-ahead direction arrow per lane, right after that
-      // lane's signal tick; this network has no per-lane turn
-      // restrictions, so every lane gets the same forward arrow.
+      // All three movements share this inbound lane; no U-turn is shown.
       for (let lane = 0; lane < LANES_PER_DIRECTION; lane++) {
         const laneOffset = (lane + 0.5) * laneWidth;
         const arrowCenterMap: [number, number] = [
@@ -631,90 +567,44 @@ export function JunctionPixiCanvas({
             outwardVec[1] * arrowCenterDistance +
             perpVec[1] * laneOffset,
         ];
-        const { shaft, head } = laneArrowPolygons(
-          arrowCenterMap,
+        const movements: [number, number][] = [
           dirVec,
           perpVec,
-          arrow.length,
-          arrow.width,
-        );
-        scene
-          .poly(shaft.map(([x, y]) => toSceneSpace(bounds, [x, y])).flat())
-          .fill({ color: ROAD_PAINT, alpha: 0.85 });
-        scene
-          .poly(head.map(([x, y]) => toSceneSpace(bounds, [x, y])).flat())
-          .fill({ color: ROAD_PAINT, alpha: 0.85 });
-      }
-    }
-
-    // Zebra pedestrian crossings, one per approach. A real crosswalk's
-    // stripes each run ALONG the direction of travel (the way pedestrians
-    // walking across the road cut perpendicular to them) and are repeated
-    // side by side ACROSS the road's width, not the other way around.
-    const crosswalks = crosswalkAnchors(geo, crosswalkDistance);
-    const crosswalkSpan = roadWidth * 2 * 0.94;
-    const stripeCount = 9;
-    const stripeWidth = crosswalkSpan / (2 * stripeCount - 1);
-    for (const direction of DIRECTIONS) {
-      const anchor = crosswalks[direction];
-      if (!anchor) continue;
-      for (let i = 0; i < stripeCount; i++) {
-        const delta = (i - (stripeCount - 1) / 2) * stripeWidth * 2;
-        const centerMap: [number, number] = [
-          anchor.center[0] + anchor.perpendicular[0] * delta,
-          anchor.center[1] + anchor.perpendicular[1] * delta,
+          [-perpVec[0], -perpVec[1]],
         ];
-        const corners = orientedRectCorners(
-          centerMap,
-          anchor.direction,
-          anchor.perpendicular,
-          crosswalkDepth,
-          stripeWidth,
-        ).map(([x, y]) => toSceneSpace(bounds, [x, y]));
-        scene.poly(corners.flat()).fill({ color: ROAD_PAINT, alpha: 0.85 });
+        for (const movement of movements) {
+          const { shaft, head } = laneArrowPolygons(
+            arrowCenterMap,
+            movement,
+            mapPerp(movement),
+            arrow.length,
+            arrow.width,
+          );
+          scene
+            .poly(shaft.map(([x, y]) => toSceneSpace(bounds, [x, y])).flat())
+            .fill({ color: ROAD_PAINT, alpha: 0.85 });
+          scene
+            .poly(head.map(([x, y]) => toSceneSpace(bounds, [x, y])).flat())
+            .fill({ color: ROAD_PAINT, alpha: 0.85 });
+        }
       }
     }
 
-    // Direction captions ("North"/"South"/...) set back along each arm and
-    // offset into the grass beside the road, so a viewer can read
-    // orientation without the text sitting on top of the lane markings.
-    // World-space (pan/zoom with the plaza); a matching counter-scale is
-    // applied per frame so the glyphs stay a constant, legible screen size.
-    const labelLayer = labelLayerRef.current;
-    if (labelLayer) {
-      const labelDistance = armReach + roadWidth * 0.5;
-      const labelLateralOffset = roadWidth + laneWidth;
-      const anchors = directionLabelAnchors(
-        geo,
-        labelDistance,
-        labelLateralOffset,
-      );
-      for (const direction of DIRECTIONS) {
-        let text = labelTextsRef.current[direction];
-        if (!text) {
-          text = new Text({
-            text: DIRECTION_LABEL[direction],
-            style: {
-              fontFamily: "ui-monospace, monospace",
-              fontSize: 13,
-              fontWeight: "700",
-              letterSpacing: 1,
-              fill: LABEL_FILL,
-              stroke: { color: LABEL_STROKE, width: 3 },
-            },
-          });
-          text.anchor.set(0.5);
-          labelLayer.addChild(text);
-          labelTextsRef.current[direction] = text;
-        }
-        const anchor = anchors[direction];
-        if (anchor) {
-          const [sx, sy] = toSceneSpace(bounds, [anchor.x, anchor.y]);
-          text.position.set(sx, sy);
-          text.visible = true;
-        } else {
-          text.visible = false;
-        }
+    // Fill the four concave corners after drawing the road ribbons.
+    // The curves join their outside edges without changing lane geometry.
+    const [centerX, centerY] = toSceneSpace(bounds, [center.x, center.y]);
+    const cornerReach = roadWidth;
+    const rounding = roadWidth * 0.85;
+    for (const xSign of [-1, 1]) {
+      for (const ySign of [-1, 1]) {
+        const x = centerX + xSign * cornerReach;
+        const y = centerY + ySign * cornerReach;
+        scene
+          .moveTo(x, y)
+          .lineTo(x + xSign * rounding, y)
+          .quadraticCurveTo(x, y, x, y + ySign * rounding)
+          .closePath()
+          .fill(ASPHALT);
       }
     }
   }, []);
@@ -725,22 +615,19 @@ export function JunctionPixiCanvas({
     if (!app) return;
     const geo = geometryRef.current;
     const { bounds } = geo;
-    const laneWidth = laneWidthFor(bounds);
-    const { armReach } = pavementGeometryFor(bounds);
+    const laneWidth = laneWidthFor(geo);
+    const { armReach } = pavementGeometryFor(geo);
     const center = junctionCenter(geo);
     const positions = signalPositions(geo);
     // One short tick per simulated lane, laid crosswise over just that
     // lane, not a single bar spanning the whole direction's lane block,
     // and not running lengthwise with the lane either: a real stop-line
     // signal mark reads as a small gate across the lane it controls, the
-    // same way the lane divider and crosswalk stripes it sits between are
-    // both lengthwise with the road, and the light has to contrast with
-    // both. Positioned `armReach` + a small gap out from the junction
+    // with enough contrast against the road and its centerline. Positioned `armReach` + a small gap out from the junction
     // *center*: the edge of the cosmetic pavement plaza, not the real
     // (much closer-in) SUMO stop line `pos.stop`, so the ticks sit just
     // past the plaza instead of buried inside it. Kept in sync with the
-    // lane-arrow and crosswalk geometry in `drawStatic`, which both start
-    // right where these ticks end.
+    // lane-arrow geometry in `drawStatic`, which starts just past the tick.
     const tick = signalTickGeometryFor(laneWidth);
     const tickCenterDistance = armReach + tick.gap + tick.thickness / 2;
 
@@ -773,7 +660,7 @@ export function JunctionPixiCanvas({
         ];
         // `span` (across the lane) runs along `perp`, `thickness` (along
         // the lane) runs along `pos.direction`: the reverse pairing of
-        // the lane arrows and crosswalk stripes just past this tick.
+        // the lane arrows just past this tick.
         const corners = orientedRectCorners(
           centerMap,
           perp,
@@ -792,23 +679,20 @@ export function JunctionPixiCanvas({
     if (!layer) return;
     const geo = geometryRef.current;
     const { bounds } = geo;
-    const { roadWidth, armReach } = pavementGeometryFor(bounds);
-    const laneWidth = laneWidthFor(bounds);
+    const { roadWidth, armReach } = pavementGeometryFor(geo);
+    const laneWidth = laneWidthFor(geo);
     const center = junctionCenter(geo);
 
-    // Mirror drawStatic's tick → arrow → crosswalk distance chain so the
-    // tint's near edge lines up exactly with where the crosswalk ends;
-    // the tint represents queued traffic on the open road, and must never
-    // wash over the plaza, signal ticks, lane arrows, or crosswalk
-    // stripes those fixed markings need to stay crisp and legible.
+    // Keep the congestion tint behind the signal and direction arrow.
     const tick = signalTickGeometryFor(laneWidth);
     const arrow = laneArrowGeometryFor(laneWidth);
-    const tickOuterEdge = armReach + tick.gap + tick.thickness;
-    const arrowCenterDistance = tickOuterEdge + arrow.gap + arrow.length / 2;
-    const arrowOuterEdge = arrowCenterDistance + arrow.length / 2;
-    const crossGap = laneWidth * CROSSWALK_GAP_RATIO;
-    const crosswalkDepth = laneWidth * 1.2;
-    const crosswalkFarDistance = arrowOuterEdge + crossGap + crosswalkDepth;
+    const tintStartDistance =
+      armReach +
+      tick.gap +
+      tick.thickness +
+      arrow.gap +
+      arrow.length +
+      laneWidth * 0.3;
 
     layer.clear();
     const traffic = trafficStateRef.current;
@@ -836,7 +720,7 @@ export function JunctionPixiCanvas({
         outerMap[0] - center.x,
         outerMap[1] - center.y,
       );
-      if (outerDist <= crosswalkFarDistance) continue;
+      if (outerDist <= tintStartDistance) continue;
 
       // A short centerline offset `roadWidth / 2` along `perpVec`: the
       // same lateral convention drawStatic's lane arrows use for the
@@ -847,10 +731,10 @@ export function JunctionPixiCanvas({
       const laneCenterDistance = roadWidth / 2;
       const nearPoint: [number, number] = [
         center.x +
-          outwardVec[0] * crosswalkFarDistance +
+          outwardVec[0] * tintStartDistance +
           perpVec[0] * laneCenterDistance,
         center.y +
-          outwardVec[1] * crosswalkFarDistance +
+          outwardVec[1] * tintStartDistance +
           perpVec[1] * laneCenterDistance,
       ];
       const farPoint: [number, number] = [
@@ -877,19 +761,28 @@ export function JunctionPixiCanvas({
     const layer = vehicleLayerRef.current;
     if (!scene || !layer) return;
     const geo = geometryRef.current;
-    const extent = Math.max(
-      geo.bounds.maxX - geo.bounds.minX,
-      geo.bounds.maxY - geo.bounds.minY,
-    );
     const vehicles = trafficStateRef.current?.vehicles ?? [];
     const seen = new Set<string>();
     const now = performance.now();
 
     for (const vehicle of vehicles) {
       seen.add(vehicle.vehicleId);
-      const [sx, sy] = toSceneSpace(geo.bounds, [vehicle.x, vehicle.y]);
+      const laneWidth = laneWidthFor(geo);
+      const tick = signalTickGeometryFor(laneWidth);
+      const stopDistance =
+        pavementGeometryFor(geo).armReach + tick.gap + tick.thickness;
+      const pose = vehicleDisplayPose(geo, vehicle, laneWidth, stopDistance);
+      const { x: sx, y: sy } = pose;
       let sprite = vehiclesRef.current.get(vehicle.vehicleId);
-      const size = extent * 0.017 * VEHICLE_SIZE_SCALE[vehicle.vehicleType];
+      const size = 1;
+      const shapePoints = VEHICLE_SHAPE[vehicle.vehicleType](size);
+      const halfShapeLength = Math.max(
+        ...shapePoints.map((point) => Math.abs(point[1])),
+      );
+      const shapeWidth =
+        Math.max(...shapePoints.map((point) => point[0])) -
+        Math.min(...shapePoints.map((point) => point[0]));
+      const displayWidthScale = pose.width / shapeWidth;
 
       if (!sprite) {
         const isEmergency = vehicle.vehicleType === "emergency";
@@ -898,12 +791,25 @@ export function JunctionPixiCanvas({
         const body = new Graphics();
         body
           .poly(shape)
-          .fill(isEmergency ? EMERGENCY_FILL : VEHICLE_FILL)
+          .fill(VEHICLE_COLOR[vehicle.vehicleType])
           .stroke({
             width: size * 0.1,
+            alignment: 1,
             color: VEHICLE_OUTLINE,
             alpha: 0.7,
           });
+        // Roof markings distinguish vehicle types as well as their colours.
+        if (vehicle.vehicleType === "bus") {
+          body.rect(-0.28, -0.75, 0.56, 0.28).fill(0xf5fbff);
+          body.rect(-0.28, -0.15, 0.56, 0.28).fill(0xf5fbff);
+        } else if (vehicle.vehicleType === "truck") {
+          body.rect(-0.35, -0.75, 0.7, 0.35).fill(0xffedcc);
+        } else if (vehicle.vehicleType === "car") {
+          body.rect(-0.28, -0.38, 0.56, 0.4).fill(0xfff7ca);
+        } else if (vehicle.vehicleType === "emergency") {
+          body.rect(-0.32, -0.18, 0.64, 0.17).fill(0xffffff);
+          body.rect(-0.09, -0.42, 0.18, 0.65).fill(0xffffff);
+        }
 
         const container = new Container();
         container.addChild(body);
@@ -915,9 +821,11 @@ export function JunctionPixiCanvas({
         }
         container.x = sx;
         container.y = sy;
-        container.rotation = (vehicle.angleDeg * Math.PI) / 180;
-        container.alpha = 0;
-        container.scale.set(0.4);
+        container.rotation = (pose.rotation * Math.PI) / 180;
+        container.scale.set(
+          displayWidthScale,
+          pose.length / (2 * halfShapeLength),
+        );
         layer.addChild(container);
 
         sprite = {
@@ -929,10 +837,15 @@ export function JunctionPixiCanvas({
           type: vehicle.vehicleType,
           fromX: sx,
           fromY: sy,
-          fromRotation: vehicle.angleDeg,
+          fromRotation: pose.rotation,
           toX: sx,
           toY: sy,
-          toRotation: vehicle.angleDeg,
+          toRotation: pose.rotation,
+          fromLength: pose.length,
+          toLength: pose.length,
+          width: displayWidthScale,
+          halfShapeLength,
+          exitAtEdge: false,
           startedAt: now,
           removing: false,
         };
@@ -942,20 +855,41 @@ export function JunctionPixiCanvas({
 
       sprite.removing = false;
       const currentT = Math.min((now - sprite.startedAt) / TWEEN_MS, 1);
-      const eased = easeInOutCubic(currentT);
+      const eased = currentT;
       sprite.fromX = sprite.fromX + (sprite.toX - sprite.fromX) * eased;
       sprite.fromY = sprite.fromY + (sprite.toY - sprite.fromY) * eased;
       sprite.fromRotation =
         sprite.fromRotation +
         shortestAngleDelta(sprite.fromRotation, sprite.toRotation) * eased;
+      sprite.fromLength += (sprite.toLength - sprite.fromLength) * eased;
+      sprite.toLength = pose.length;
       sprite.toX = sx;
       sprite.toY = sy;
-      sprite.toRotation = vehicle.angleDeg;
+      sprite.toRotation = pose.rotation;
       sprite.startedAt = now;
     }
 
     for (const [id, sprite] of vehiclesRef.current) {
       if (!seen.has(id) && !sprite.removing) {
+        const t = Math.min((now - sprite.startedAt) / TWEEN_MS, 1);
+        sprite.fromX += (sprite.toX - sprite.fromX) * t;
+        sprite.fromY += (sprite.toY - sprite.fromY) * t;
+        sprite.fromRotation +=
+          shortestAngleDelta(sprite.fromRotation, sprite.toRotation) * t;
+        sprite.fromLength += (sprite.toLength - sprite.fromLength) * t;
+        const target = vehicleExitTarget(
+          sprite.fromX,
+          sprite.fromY,
+          sprite.fromRotation,
+          sprite.fromLength,
+          geo.bounds.maxX - geo.bounds.minX,
+          geo.bounds.maxY - geo.bounds.minY,
+        );
+        sprite.exitAtEdge = target !== null;
+        sprite.toX = target?.[0] ?? sprite.fromX;
+        sprite.toY = target?.[1] ?? sprite.fromY;
+        sprite.toRotation = sprite.fromRotation;
+        sprite.toLength = sprite.fromLength;
         sprite.removing = true;
         sprite.startedAt = now;
       }
@@ -988,28 +922,29 @@ export function JunctionPixiCanvas({
         // World layer: everything that pans/zooms together with the fit
         // transform, stacked bottom to top: roads/pavement, the live
         // congestion tint over them, signal bars on top of the tint (so it
-        // never muddies their color), vehicles above the road surface, and
-        // direction captions on top of all of it.
+        // never muddies their color), and vehicles above the road surface.
         const scene = new Graphics();
         const congestionLayer = new Graphics();
         const signalLayer = new Container();
         const vehicleLayer = new Container();
-        const labelLayer = new Container();
+        const vehicleMask = new Graphics()
+          .rect(
+            0,
+            0,
+            geometryRef.current.bounds.maxX - geometryRef.current.bounds.minX,
+            geometryRef.current.bounds.maxY - geometryRef.current.bounds.minY,
+          )
+          .fill(0xffffff);
+        vehicleLayer.addChild(vehicleMask);
+        vehicleLayer.mask = vehicleMask;
         const world = new Container();
-        world.addChild(
-          scene,
-          congestionLayer,
-          signalLayer,
-          vehicleLayer,
-          labelLayer,
-        );
+        world.addChild(scene, congestionLayer, signalLayer, vehicleLayer);
         app.stage.addChild(world);
 
         sceneRef.current = scene;
         congestionLayerRef.current = congestionLayer;
         signalLayerRef.current = signalLayer;
         vehicleLayerRef.current = vehicleLayer;
-        labelLayerRef.current = labelLayer;
 
         app.renderer.background.color = GRASS;
         drawStatic();
@@ -1217,41 +1152,30 @@ export function JunctionPixiCanvas({
           world.scale.set(scale);
           world.position.set(posX, posY);
 
-          // Direction captions live in world space (so they pan with the
-          // plaza) but counter-scale against the world zoom so they stay a
-          // constant, legible screen size.
-          const inverseScale = scale > 0 ? 1 / scale : 1;
-          for (const text of Object.values(labelTextsRef.current)) {
-            text?.scale.set(inverseScale);
-          }
-
           const now = performance.now();
           for (const [id, sprite] of vehiclesRef.current) {
             const t = Math.min((now - sprite.startedAt) / TWEEN_MS, 1);
-            const eased = easeInOutCubic(t);
-
-            if (sprite.removing) {
-              sprite.container.alpha = 1 - eased;
-              sprite.container.scale.set(1 - eased * 0.6);
-              if (t >= 1) {
-                sprite.container.destroy({ children: true });
-                vehiclesRef.current.delete(id);
-              }
+            if (sprite.removing && t >= 1) {
+              sprite.container.destroy({ children: true, context: true });
+              vehiclesRef.current.delete(id);
               continue;
             }
-
-            sprite.container.alpha = Math.min(sprite.container.alpha + 0.08, 1);
-            const scaleNow = Math.min(sprite.container.scale.x + 0.08, 1);
-            sprite.container.scale.set(scaleNow);
-            sprite.container.x =
-              sprite.fromX + (sprite.toX - sprite.fromX) * eased;
-            sprite.container.y =
-              sprite.fromY + (sprite.toY - sprite.fromY) * eased;
-            const rotation =
-              sprite.fromRotation +
-              shortestAngleDelta(sprite.fromRotation, sprite.toRotation) *
-                eased;
-            sprite.container.rotation = (rotation * Math.PI) / 180;
+            sprite.container.alpha =
+              sprite.removing && !sprite.exitAtEdge ? 1 - t : 1;
+            sprite.container.x = sprite.fromX + (sprite.toX - sprite.fromX) * t;
+            sprite.container.y = sprite.fromY + (sprite.toY - sprite.fromY) * t;
+            sprite.container.rotation =
+              ((sprite.fromRotation +
+                shortestAngleDelta(sprite.fromRotation, sprite.toRotation) *
+                  t) *
+                Math.PI) /
+              180;
+            const length =
+              sprite.fromLength + (sprite.toLength - sprite.fromLength) * t;
+            sprite.container.scale.set(
+              sprite.width,
+              length / (2 * sprite.halfShapeLength),
+            );
 
             if (sprite.type === "emergency" && sprite.beacon) {
               const phase =
@@ -1295,8 +1219,6 @@ export function JunctionPixiCanvas({
       congestionLayerRef.current = null;
       signalLayerRef.current = null;
       vehicleLayerRef.current = null;
-      labelLayerRef.current = null;
-      labelTextsRef.current = {};
       signalGraphicsRef.current = {};
       vehiclesRef.current.clear();
     };
@@ -1337,16 +1259,25 @@ export function JunctionPixiCanvas({
         aria-hidden
         className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 p-2.5"
       >
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="secondary" className="font-mono tabular-nums">
-              Tick {trafficState?.tick ?? "-"}
-            </Badge>
-            <Badge variant="outline" className="font-mono tabular-nums">
-              {trafficState?.activePhase ?? "IDLE"} ·{" "}
-              {trafficState
-                ? `${Math.round(trafficState.elapsedPhaseTimeSec)}s`
-                : "-"}
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:justify-between">
+          <div className="flex flex-col items-start gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="secondary" className="font-mono tabular-nums">
+                Tick {trafficState?.tick ?? "-"}
+              </Badge>
+              <Badge variant="outline" className="font-mono tabular-nums">
+                {trafficState?.activePhase ?? "IDLE"} ·{" "}
+                {trafficState
+                  ? `${Math.round(trafficState.elapsedPhaseTimeSec)}s`
+                  : "-"}
+              </Badge>
+            </div>
+            <Badge
+              variant="secondary"
+              className="gap-2 font-mono"
+              data-testid="junction-directions"
+            >
+              <span>N ↑</span>
             </Badge>
           </div>
 

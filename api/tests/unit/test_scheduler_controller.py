@@ -6,9 +6,10 @@ fake `SumoClient`.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from mahanya.scheduler.controller import Controller
-from mahanya.schemas import Phase, PhaseRecommendation, TrafficState
+from mahanya.schemas import ManualCommand, Phase, PhaseRecommendation, TrafficState
 from tests.fixtures.traffic import make_traffic_state
 
 
@@ -108,3 +109,34 @@ def test_controller_history_window_bounded_by_sequence_length(thresholds):
     for t in range(10):
         controller.step(make_traffic_state(tick=t))
     assert len(controller._history) == 3
+
+
+def test_manual_choice_is_advisory_and_preserves_model_and_emergency_priority(thresholds):
+    controller = Controller(thresholds, dt=1.0, model=AlwaysRecommend("EAST_GREEN"))
+    command = ManualCommand(
+        id="command",
+        run_id="run",
+        observed_tick=0,
+        effective_tick=1,
+        requested_at=datetime.now(UTC),
+        phase="SOUTH_GREEN",
+    )
+    minimum = int(thresholds.min_green_sec)
+    for tick in range(1, minimum):
+        decision = controller.step(make_traffic_state(tick=tick), command)
+        assert decision.applied_phase == "NORTH_GREEN"
+        assert decision.reason_code == "min_green_hold"
+        assert decision.recommendation.recommended_phase == "EAST_GREEN"
+        assert decision.manual_command == command
+    decision = controller.step(make_traffic_state(tick=minimum), command)
+    assert decision.applied_phase == "NORTH_YELLOW"
+    assert decision.reason_code == "manual_accepted"
+    assert controller.state.target_green == "SOUTH_GREEN"
+    controller = Controller(thresholds, dt=1.0)
+    for tick in range(1, minimum + 1):
+        decision = controller.step(
+            make_traffic_state(tick=tick, emergency_direction="east"), command
+        )
+    assert decision.applied_phase == "NORTH_YELLOW"
+    assert decision.reason_code == "emergency_preempt"
+    assert controller.state.target_green == "EAST_GREEN"

@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 
 from core.app import create_app
 from core.deps import get_registry
-from mahanya.schemas import Scenario, ScenarioStatus, SchedulerDecision, TrafficState
+from mahanya.schemas import (
+    DecisionLogRecord,
+    Scenario,
+    ScenarioStatus,
+    SchedulerDecision,
+    TrafficState,
+)
 from tests.fixtures.traffic import make_traffic_state
 
 
@@ -41,11 +47,14 @@ class FakeSession:
         self.status = "idle"
 
     def latest_state(self) -> TrafficState | None:
+        if self.calls and self.calls[-1] == "reset":
+            return None
         return make_traffic_state(scenario_id=self._scenario_id, tick=7)
 
     def latest_decision(self) -> SchedulerDecision | None:
         state = self.latest_state()
-        assert state is not None
+        if state is None:
+            return None
         return SchedulerDecision(
             tick=state.tick,
             timestamp=state.timestamp,
@@ -58,6 +67,13 @@ class FakeSession:
         decision = self.latest_decision()
         assert decision is not None
         return [decision] * min(limit, 3)
+
+    def latest_record(self) -> DecisionLogRecord | None:
+        state = self.latest_state()
+        decision = self.latest_decision()
+        if state is None or decision is None:
+            return None
+        return DecisionLogRecord(state=state, decision=decision)
 
 
 class FakeRegistry:
@@ -178,3 +194,27 @@ def test_stream_pushes_state_and_decision_over_websocket(client):
         message = ws.receive_json()
     assert message["state"]["scenarioId"] == "sapon-peak"
     assert message["decision"]["appliedPhase"] == "NORTH_GREEN"
+
+
+def test_stream_clears_snapshot_when_scenario_is_reset(client):
+    test_client, registry = client
+    registry.get_or_create("sapon-peak")
+    with test_client.websocket_connect("/api/streams/sapon-peak") as ws:
+        assert ws.receive_json()["state"]["tick"] == 7
+        response = test_client.post("/api/controls/sapon-peak/reset")
+        assert response.status_code == 200
+        assert ws.receive_json() is None
+
+
+def test_paired_evaluation_reports_recorded_cohort_metrics(client):
+    test_client, _ = client
+    response = test_client.get("/api/snapshots/sapon-peak/paired-evaluation")
+    assert response.status_code == 200
+    evidence = response.json()
+    assert len(evidence["seeds"]) == 4
+    assert len(evidence["rows"]) == 7
+    rows = {row["kind"]: row for row in evidence["rows"]}
+    assert rows["automatic"]["delaySec"] == pytest.approx(151.37, abs=0.01)
+    assert rows["fixed-time"]["delaySec"] == pytest.approx(238.99, abs=0.01)
+    assert rows["automatic"]["completed"] == rows["automatic"]["offered"] == 1230
+    assert test_client.get("/api/snapshots/invalid/paired-evaluation").status_code == 404

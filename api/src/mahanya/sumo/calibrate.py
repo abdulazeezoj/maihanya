@@ -1,9 +1,10 @@
 """Generate a calibrated .rou.xml from fitted arrival-distribution parameters.
 
-Each direction gets one straight-through traffic flow (see
-network/plain/sapon.con.xml, no protected-turn phases) whose insertion
-rate is drawn from the fitted Poisson/negative-binomial parameters for that
-direction/period, plus a low-probability "emergency" flow per direction so
+Each direction gets one traffic flow whose insertion rate is drawn from
+the fitted Poisson/negative-binomial parameters for that direction/period.
+A route distribution chooses straight, left or right; the turning fractions
+are assumptions pending a classified turning-movement survey. A low-probability
+"emergency" flow per direction is included so
 pre-emption is exercised in generated scenarios. Civilian vehicles are
 drawn from a shared `vTypeDistribution` (VEHICLE_TYPE_MIX) rather than
 split into one flow per type: giving each type its own
@@ -31,23 +32,29 @@ DIRECTION_ROUTE: dict[ApproachDirection, tuple[str, str]] = {
     "west": ("west_in", "east_out"),
 }
 
+# Placeholder movement shares; preserve each direction's total arrival rate.
+# Destinations are exits by cardinal location, excluding U-turns.
+TURN_SHARES = {"straight": 0.6, "left": 0.2, "right": 0.2}
+TURN_DESTINATIONS = {
+    "north": {"straight": "south", "left": "east", "right": "west"},
+    "south": {"straight": "north", "left": "west", "right": "east"},
+    "east": {"straight": "west", "left": "south", "right": "north"},
+    "west": {"straight": "east", "left": "north", "right": "south"},
+}
+
+
 #: Emergency vehicles as a small fixed fraction of a direction's flow,
 #: independent of the fitted civilian-arrival rate.
 EMERGENCY_VEH_PER_HOUR = 6.0
 
-#: Assumed civilian traffic-composition mix, split off the single fitted
-#: arrival rate per direction/period. This is a **placeholder assumption**,
-#: not calibrated from field data: the field-count CSV
-#: (api/data/raw/sapon_traffic_counts.csv) records only a single aggregate
-#: vehicle_count per direction/period, with no per-type breakdown, the same
-#: way that CSV's contents are themselves documented as synthetic pending a
-#: real Sapon Under-bridge Junction survey. Swap these ratios for a real
-#: classified count if/when one becomes available.
+#: Sapo-Ijaye-Iyana Mortuary corridor composition (Ogunkan et al., 2024,
+#: Table 3, https://doi.org/10.21203/rs.3.rs-3939032/v1). Used as a proxy
+#: for the simplified junction until a classified junction survey is available.
 VEHICLE_TYPE_MIX: dict[str, float] = {
-    "car": 0.70,
-    "motorcycle": 0.20,
-    "bus": 0.05,
-    "truck": 0.05,
+    "car": 0.403,
+    "motorcycle": 0.290,
+    "bus": 0.215,
+    "truck": 0.092,
 }
 
 
@@ -143,7 +150,18 @@ def generate_routes(
         },
     )
 
-    for direction, (from_edge, to_edge) in DIRECTION_ROUTE.items():
+    for direction, (from_edge, _to_edge) in DIRECTION_ROUTE.items():
+        distribution_id = f"{direction}_movements"
+        distribution = ET.SubElement(root, "routeDistribution", {"id": distribution_id})
+        for movement, destination in TURN_DESTINATIONS[direction].items():
+            ET.SubElement(
+                distribution,
+                "route",
+                {
+                    "edges": f"{from_edge} {destination}_out",
+                    "probability": str(TURN_SHARES[movement]),
+                },
+            )
         fit = by_direction[direction]
         veh_per_hour = mean_arrivals_per_hour(fit)
         # Exponentially distributed inter-departure times, matching a
@@ -159,8 +177,7 @@ def generate_routes(
             {
                 "id": f"{direction}_civilian_flow",
                 "type": "civilian",
-                "from": from_edge,
-                "to": to_edge,
+                "route": distribution_id,
                 "begin": "0",
                 "end": str(duration_sec),
                 "period": f"exp({veh_per_hour / 3600.0:.6f})",
@@ -175,8 +192,7 @@ def generate_routes(
                 {
                     "id": f"{direction}_emergency_flow",
                     "type": "emergency",
-                    "from": from_edge,
-                    "to": to_edge,
+                    "route": distribution_id,
                     "begin": "0",
                     "end": str(duration_sec),
                     "period": f"exp({EMERGENCY_VEH_PER_HOUR / 3600.0:.6f})",

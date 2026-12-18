@@ -1,6 +1,9 @@
 import type {
   EvaluationMetrics,
+  ManualCommand,
+  ManualRequest,
   NetworkGeometry,
+  PairedEvaluationEvidence,
   Scenario,
   SchedulerDecision,
   TrafficState,
@@ -46,10 +49,13 @@ export const api = {
       `/api/scenarios/${encodeURIComponent(scenarioId)}/network`,
     ),
 
-  runScenario: (scenarioId: string) =>
-    apiFetch<Scenario>(`/api/controls/${encodeURIComponent(scenarioId)}/run`, {
-      method: "POST",
-    }),
+  runScenario: (scenarioId: string, seed?: number) =>
+    apiFetch<Scenario>(
+      `/api/controls/${encodeURIComponent(scenarioId)}/run${seed === undefined ? "" : `?seed=${seed}`}`,
+      {
+        method: "POST",
+      },
+    ),
   pauseScenario: (scenarioId: string) =>
     apiFetch<Scenario>(
       `/api/controls/${encodeURIComponent(scenarioId)}/pause`,
@@ -68,6 +74,18 @@ export const api = {
         method: "POST",
       },
     ),
+  setManualPhase: (scenarioId: string, request: ManualRequest) =>
+    apiFetch<ManualCommand>(
+      `/api/controls/${encodeURIComponent(scenarioId)}/manual`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      },
+    ),
+  getManualPhase: (scenarioId: string) =>
+    apiFetch<ManualCommand | null>(
+      `/api/controls/${encodeURIComponent(scenarioId)}/manual`,
+    ),
 
   getState: (scenarioId: string) =>
     apiFetch<TrafficState | null>(
@@ -84,6 +102,10 @@ export const api = {
   getEvaluation: (scenarioId: string) =>
     apiFetch<EvaluationMetrics[]>(
       `/api/snapshots/${encodeURIComponent(scenarioId)}/evaluation`,
+    ),
+  getPairedEvaluation: (scenarioId: string) =>
+    apiFetch<PairedEvaluationEvidence | null>(
+      `/api/snapshots/${encodeURIComponent(scenarioId)}/paired-evaluation`,
     ),
 };
 

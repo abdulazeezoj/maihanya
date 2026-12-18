@@ -57,7 +57,7 @@ const PIPELINE_STAGES: { title: string; description: string }[] = [
   {
     title: "Field data collection",
     description:
-      "Manual/observed vehicle counts at the Sapon Under-bridge Junction, per direction, across peak and off-peak sessions.",
+      "Research-informed synthetic five-minute arrival counts for four approaches and two periods, pending a field survey at the Sapon Under-bridge Junction.",
   },
   {
     title: "Distribution fitting",
@@ -72,17 +72,17 @@ const PIPELINE_STAGES: { title: string; description: string }[] = [
   {
     title: "Sequence generation",
     description:
-      "TraCI-driven simulation runs produce labelled time-series traffic-state sequences (counts, queue, waiting time, emergency flags, phase, elapsed phase time).",
+      "TraCI-driven teacher simulations and archived operator selections generate labelled traffic observations with requested phases, timestamps and run identifiers.",
   },
   {
     title: "Model training",
     description:
-      "PyTorch trains a lightweight Transformer Encoder that maps a window of traffic state to a recommended signal phase.",
+      "PyTorch trains a lightweight Transformer Encoder on advisory labels, using current-inclusive windows and separate simulation runs for training and validation.",
   },
   {
     title: "Runtime control loop",
     description:
-      "The live loop driving the simulated junction: observe state, check for emergencies, get the model's recommendation, validate it against safety rules, apply, and log.",
+      "Observe traffic, consider the model, demand-aware advice or a warden request, then validate against the scheduler's safety rules, apply and log.",
   },
   {
     title: "Evaluation vs. fixed-time baseline",
@@ -98,14 +98,16 @@ const PIPELINE_STAGES: { title: string; description: string }[] = [
 
 const SCHEDULER_RULES: string[] = [
   "Minimum green time: a phase cannot end before its minimum duration elapses.",
-  "Maximum green time: a phase cannot run indefinitely even under sustained demand.",
+  "Maximum green time: normal green is limited to 60 seconds; emergency priority can hold the green beyond that limit.",
   "Transition intervals: yellow and all-red clearance intervals are enforced between any two conflicting phases.",
-  "Anti-starvation: a direction that has waited longer than a defined threshold forces a phase change, regardless of the model's recommendation.",
-  "Emergency vehicle pre-emption: a detected emergency vehicle immediately and safely overrides normal control to grant it right of way, then returns to normal control.",
+  "Anti-starvation: an approach with vehicles waiting beyond the threshold is prioritised for safe service.",
+  "Emergency vehicle pre-emption: a detected emergency vehicle requests priority green, subject to minimum green and clearance intervals.",
 ];
 
 const REASON_CODES: SchedulerReasonCode[] = [
   "model_accepted",
+  "manual_accepted",
+  "warden_accepted",
   "min_green_hold",
   "max_green_force",
   "anti_starvation_force",
@@ -178,9 +180,10 @@ export default function AboutPage() {
             Changing physical infrastructure to address this is expensive and
             impractical for an academic project. MaHanya instead takes a
             simulation-based approach: a microscopic SUMO simulation of the
-            Sapon Under-bridge Junction, calibrated with real traffic-count
-            data, combined with a rule-guided scheduler, to study intelligent
-            signal control within a final-year project's scope.
+            Sapon Under-bridge Junction, calibrated with research-informed
+            synthetic traffic counts, combined with a rule-guided scheduler, to
+            study intelligent signal control within a final-year project's
+            scope.
           </p>
         </CardContent>
       </Card>

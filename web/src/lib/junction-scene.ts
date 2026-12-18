@@ -40,6 +40,37 @@ export const VEHICLE_SIZE_SCALE: Record<VehicleType, number> = {
   emergency: 1.25,
 };
 
+// Colours are shared by the map and its legend. Lengths are fallbacks for
+// older relay snapshots; current snapshots carry the actual SUMO length.
+export const VEHICLE_COLOR: Record<VehicleType, string> = {
+  car: "#ffd447",
+  motorcycle: "#dc9cff",
+  bus: "#50b9ed",
+  truck: "#f49a4c",
+  emergency: "#f35f64",
+};
+export const VEHICLE_LENGTH: Record<VehicleType, number> = {
+  car: 5,
+  motorcycle: 2.2,
+  bus: 12,
+  truck: 8,
+  emergency: 6,
+};
+
+// SUMO vType defaults, used only with older snapshots without widthMeters.
+export const VEHICLE_WIDTH: Record<VehicleType, number> = {
+  car: 1.8,
+  motorcycle: 0.8,
+  bus: 2.5,
+  truck: 2.5,
+  emergency: 1.8,
+};
+
+/** Shortest signed change in heading, including wraparound at north. */
+export function shortestAngleDelta(from: number, to: number): number {
+  return ((((to - from + 180) % 360) + 360) % 360) - 180;
+}
+
 export interface ScenePoint {
   x: number;
   y: number;
@@ -76,12 +107,214 @@ export function junctionCenter(geometry: NetworkGeometry): ScenePoint {
   return { x: sum.x / inner.length, y: sum.y / inner.length };
 }
 
+/** Center a road arm and extend its innermost point to the junction. */
+export function roadCenterline(
+  geometry: NetworkGeometry,
+  lane: LaneGeometry,
+): [number, number][] {
+  const outer = outerEndpoint(lane);
+  const inner = innerEndpoint(lane);
+  if (!outer || !inner || lane.shape.length < 2) return [];
+  const center = junctionCenter(geometry);
+  const length = Math.hypot(inner[0] - outer[0], inner[1] - outer[1]) || 1;
+  const normal: [number, number] = [
+    (inner[1] - outer[1]) / length,
+    -(inner[0] - outer[0]) / length,
+  ];
+  const offset =
+    (inner[0] - center.x) * normal[0] + (inner[1] - center.y) * normal[1];
+  return lane.shape.map((point, index) => {
+    const isInner =
+      lane.kind === "in" ? index === lane.shape.length - 1 : index === 0;
+    return isInner
+      ? [center.x, center.y]
+      : [point[0] - normal[0] * offset, point[1] - normal[1] * offset];
+  });
+}
+
 /** Map SUMO map-space (Y-up) coordinates into scene space (Y-down, origin at bounds.min). */
 export function toSceneSpace(
   bounds: NetworkBounds,
   [x, y]: [number, number],
 ): [number, number] {
   return [x - bounds.minX, bounds.maxY - y];
+}
+
+/** Map SUMO coordinates onto the enlarged junction drawn by the canvas.
+ * The transform is continuous at lane centers and stop lines, including
+ * inside the junction, so vehicles follow the same path through turns.
+ */
+export function displayVehiclePosition(
+  geometry: NetworkGeometry,
+  point: [number, number],
+  laneWidth: number,
+  stopDistance: number,
+): [number, number] {
+  const center = junctionCenter(geometry);
+  const positions = signalPositions(geometry);
+
+  const mapAxis = (value: number, origin: number, axis: 0 | 1): number => {
+    const delta = value - origin;
+    const positive = delta >= 0;
+    const direction =
+      axis === 0 ? (positive ? "east" : "west") : positive ? "north" : "south";
+    const perpendicular = axis === 0 ? "north" : "east";
+    const stop = positions[direction]?.stop;
+    const lane = positions[perpendicular]?.stop;
+    if (!stop || !lane) return value;
+    const actualLane = Math.abs(lane[axis] - origin);
+    const actualStop = Math.abs(stop[axis] - origin);
+    const outer =
+      axis === 0
+        ? positive
+          ? geometry.bounds.maxX
+          : geometry.bounds.minX
+        : positive
+          ? geometry.bounds.maxY
+          : geometry.bounds.minY;
+    const actualOuter = Math.abs(outer - origin);
+    const displayLane = laneWidth / 2;
+    if (
+      actualLane <= 0 ||
+      actualStop <= actualLane ||
+      actualOuter <= actualStop ||
+      stopDistance >= actualOuter
+    )
+      return value;
+    const distance = Math.abs(delta);
+    let mapped: number;
+    if (distance <= actualLane) mapped = (distance * displayLane) / actualLane;
+    else if (distance <= actualStop)
+      mapped =
+        displayLane +
+        ((distance - actualLane) * (stopDistance - displayLane)) /
+          (actualStop - actualLane);
+    else
+      mapped =
+        stopDistance +
+        ((distance - actualStop) * (actualOuter - stopDistance)) /
+          (actualOuter - actualStop);
+    return origin + Math.sign(delta) * mapped;
+  };
+
+  return [mapAxis(point[0], center.x, 0), mapAxis(point[1], center.y, 1)];
+}
+
+/** Continue a departing vehicle only when its heading reaches a nearby map edge. */
+export function vehicleExitTarget(
+  x: number,
+  y: number,
+  rotation: number,
+  length: number,
+  width: number,
+  height: number,
+): [number, number] | null {
+  const angle = (rotation * Math.PI) / 180;
+  const dx = Math.sin(angle);
+  const dy = -Math.cos(angle);
+  const tx = dx > 0.01 ? (width - x) / dx : dx < -0.01 ? -x / dx : Infinity;
+  const ty = dy > 0.01 ? (height - y) / dy : dy < -0.01 ? -y / dy : Infinity;
+  const distance = Math.min(tx, ty);
+  return distance >= 0 && distance < 25
+    ? [x + dx * (distance + length), y + dy * (distance + length)]
+    : null;
+}
+
+/** A fixed scale no greater than any segment of the road-coordinate transform. */
+function vehicleLengthScale(
+  geometry: NetworkGeometry,
+  laneWidth: number,
+  stopDistance: number,
+): number {
+  const center = junctionCenter(geometry);
+  const positions = signalPositions(geometry);
+  const scales = [1];
+  for (const direction of DIRECTIONS) {
+    const axis = direction === "east" || direction === "west" ? 0 : 1;
+    const origin = axis === 0 ? center.x : center.y;
+    const stop = positions[direction]?.stop;
+    const lane = positions[axis === 0 ? "north" : "east"]?.stop;
+    if (!stop || !lane) continue;
+    const actualLane = Math.abs(lane[axis] - origin);
+    const actualStop = Math.abs(stop[axis] - origin);
+    const outer =
+      axis === 0
+        ? direction === "east"
+          ? geometry.bounds.maxX
+          : geometry.bounds.minX
+        : direction === "north"
+          ? geometry.bounds.maxY
+          : geometry.bounds.minY;
+    const actualOuter = Math.abs(outer - origin);
+    const displayLane = laneWidth / 2;
+    if (
+      actualLane <= 0 ||
+      actualStop <= actualLane ||
+      actualOuter <= actualStop ||
+      stopDistance >= actualOuter ||
+      stopDistance <= displayLane
+    )
+      continue;
+    scales.push(
+      displayLane / actualLane,
+      (stopDistance - displayLane) / (actualStop - actualLane),
+      (actualOuter - stopDistance) / (actualOuter - actualStop),
+    );
+  }
+  return Math.min(...scales);
+}
+
+/** Map the front bumper using the same scale for vehicle length and width. */
+export function vehicleDisplayPose(
+  geometry: NetworkGeometry,
+  vehicle: {
+    x: number;
+    y: number;
+    angleDeg: number;
+    vehicleType: VehicleType;
+    lengthMeters?: number | null;
+    widthMeters?: number | null;
+  },
+  laneWidth: number,
+  stopDistance: number,
+) {
+  const angle = (vehicle.angleDeg * Math.PI) / 180;
+  const length = vehicle.lengthMeters ?? VEHICLE_LENGTH[vehicle.vehicleType];
+  const front = toSceneSpace(
+    geometry.bounds,
+    displayVehiclePosition(
+      geometry,
+      [vehicle.x, vehicle.y],
+      laneWidth,
+      stopDistance,
+    ),
+  );
+  const rear = toSceneSpace(
+    geometry.bounds,
+    displayVehiclePosition(
+      geometry,
+      [
+        vehicle.x - Math.sin(angle) * length,
+        vehicle.y - Math.cos(angle) * length,
+      ],
+      laneWidth,
+      stopDistance,
+    ),
+  );
+  const rotation = Math.atan2(front[0] - rear[0], rear[1] - front[1]);
+  const scale = vehicleLengthScale(geometry, laneWidth, stopDistance);
+  const displayLength = length * scale;
+  const displayWidth = Math.min(
+    (vehicle.widthMeters ?? VEHICLE_WIDTH[vehicle.vehicleType]) * scale,
+    laneWidth * 0.95,
+  );
+  return {
+    x: front[0] - (Math.sin(rotation) * displayLength) / 2,
+    y: front[1] + (Math.cos(rotation) * displayLength) / 2,
+    length: displayLength,
+    width: displayWidth,
+    rotation: (rotation * 180) / Math.PI,
+  };
 }
 
 export interface SignalPosition {

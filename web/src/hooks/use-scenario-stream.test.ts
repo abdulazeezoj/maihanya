@@ -73,6 +73,10 @@ describe("useScenarioStream", () => {
 
     await waitFor(() => expect(result.current.state?.tick).toBe(1));
     expect(result.current.decision?.reasonCode).toBe("model_accepted");
+
+    socket?.emitMessage(null);
+    await waitFor(() => expect(result.current.state).toBeNull());
+    expect(result.current.decision).toBeNull();
   });
 
   it("marks disconnected when the socket closes", async () => {

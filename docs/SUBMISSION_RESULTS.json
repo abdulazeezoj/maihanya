@@ -1,0 +1,332 @@
+{
+  "python_version": "3.13.15",
+  "pytorch_version": "2.13.0+cpu",
+  "raw_counts_sha256": "f4d9dac494ebbbc687957c708484135ba61a5ef0113912ce0ff5d519de4aa72f",
+  "checkpoint_sha256": "c5de9accb5c02d59cd3cdb28d2bbfe085d4b86b3c16efd51f3e50a9c70bae19a",
+  "network_sha256": "f86692b70547032784a3b54e40d91965cc23227a925072bd42ad5cd3d1f25d32",
+  "calibration": [
+    {
+      "direction": "east",
+      "period": "offpeak",
+      "family": "poisson",
+      "params": {
+        "lambda": 9.472222222222221
+      },
+      "chi_square_stat": 10.787310442405818,
+      "chi_square_pvalue": 0.4612500702634279,
+      "n_observations": 36,
+      "mean_arrivals": 9.472222222222221
+    },
+    {
+      "direction": "east",
+      "period": "peak",
+      "family": "poisson",
+      "params": {
+        "lambda": 18.694444444444443
+      },
+      "chi_square_stat": 10.996531899136642,
+      "chi_square_pvalue": 0.6863084080928279,
+      "n_observations": 36,
+      "mean_arrivals": 18.694444444444443
+    },
+    {
+      "direction": "north",
+      "period": "offpeak",
+      "family": "poisson",
+      "params": {
+        "lambda": 14.63888888888889
+      },
+      "chi_square_stat": 16.9977393035891,
+      "chi_square_pvalue": 0.19940744120909557,
+      "n_observations": 36,
+      "mean_arrivals": 14.63888888888889
+    },
+    {
+      "direction": "north",
+      "period": "peak",
+      "family": "poisson",
+      "params": {
+        "lambda": 29.416666666666668
+      },
+      "chi_square_stat": 14.973257668397821,
+      "chi_square_pvalue": 0.6638025365587974,
+      "n_observations": 36,
+      "mean_arrivals": 29.416666666666668
+    },
+    {
+      "direction": "south",
+      "period": "offpeak",
+      "family": "poisson",
+      "params": {
+        "lambda": 15.222222222222221
+      },
+      "chi_square_stat": 28.625278115370463,
+      "chi_square_pvalue": 0.01173943133739999,
+      "n_observations": 36,
+      "mean_arrivals": 15.222222222222221
+    },
+    {
+      "direction": "south",
+      "period": "peak",
+      "family": "poisson",
+      "params": {
+        "lambda": 32.72222222222222
+      },
+      "chi_square_stat": 14.78390344182213,
+      "chi_square_pvalue": 0.611043495580026,
+      "n_observations": 36,
+      "mean_arrivals": 32.72222222222222
+    },
+    {
+      "direction": "west",
+      "period": "offpeak",
+      "family": "poisson",
+      "params": {
+        "lambda": 9.527777777777779
+      },
+      "chi_square_stat": 10.888218441385266,
+      "chi_square_pvalue": 0.5385219510895971,
+      "n_observations": 36,
+      "mean_arrivals": 9.527777777777779
+    },
+    {
+      "direction": "west",
+      "period": "peak",
+      "family": "poisson",
+      "params": {
+        "lambda": 18.97222222222222
+      },
+      "chi_square_stat": 20.139703966363506,
+      "chi_square_pvalue": 0.06448895526743649,
+      "n_observations": 36,
+      "mean_arrivals": 18.97222222222222
+    }
+  ],
+  "training_seed": 0,
+  "training_ticks": 1200,
+  "training": {
+    "epochs": 10,
+    "num_train_windows": 665,
+    "num_val_windows": 166,
+    "final_train_loss": 0.11765354907228834,
+    "final_val_loss": 0.09843028491983812,
+    "final_val_accuracy": 0.963855421686747
+  },
+  "evaluation": [
+    {
+      "kind": "transformer",
+      "seed": 1001,
+      "ticks": 900,
+      "controller": "intelligent",
+      "scenarioId": "sapon-peak",
+      "avgWaitingTimeSec": 275.1352777777778,
+      "avgQueueLength": 6.590833333333333,
+      "throughputVehPerHour": 956.0,
+      "priorityResponseTimeSec": 46.25,
+      "diagnostics": {
+        "departed": 277,
+        "completed": 239,
+        "pending_at_end": 38,
+        "max_pending": 39,
+        "teleports": 0,
+        "collision_vehicle_events": 0,
+        "mean_insertion_delay_sec": 18.02668231046931,
+        "emergency_completed": 4,
+        "emergency_incomplete": 1
+      }
+    },
+    {
+      "kind": "scheduler-only",
+      "seed": 1001,
+      "ticks": 900,
+      "controller": "intelligent",
+      "scenarioId": "sapon-peak",
+      "avgWaitingTimeSec": 288.4772222222222,
+      "avgQueueLength": 6.881666666666667,
+      "throughputVehPerHour": 952.0,
+      "priorityResponseTimeSec": 40.5,
+      "diagnostics": {
+        "departed": 284,
+        "completed": 238,
+        "pending_at_end": 31,
+        "max_pending": 33,
+        "teleports": 0,
+        "collision_vehicle_events": 0,
+        "mean_insertion_delay_sec": 30.53861267605633,
+        "emergency_completed": 4,
+        "emergency_incomplete": 1
+      }
+    },
+    {
+      "kind": "fixed-time",
+      "seed": 1001,
+      "ticks": 900,
+      "controller": "fixed-time",
+      "scenarioId": "sapon-peak",
+      "avgWaitingTimeSec": 193.03861111111112,
+      "avgQueueLength": 5.870555555555556,
+      "throughputVehPerHour": 936.0,
+      "priorityResponseTimeSec": 109.0,
+      "diagnostics": {
+        "departed": 274,
+        "completed": 234,
+        "pending_at_end": 41,
+        "max_pending": 41,
+        "teleports": 0,
+        "collision_vehicle_events": 0,
+        "mean_insertion_delay_sec": 27.520897810218983,
+        "emergency_completed": 3,
+        "emergency_incomplete": 2
+      }
+    },
+    {
+      "kind": "transformer",
+      "seed": 1002,
+      "ticks": 900,
+      "controller": "intelligent",
+      "scenarioId": "sapon-offpeak",
+      "avgWaitingTimeSec": 111.2025,
+      "avgQueueLength": 2.9119444444444444,
+      "throughputVehPerHour": 560.0,
+      "priorityResponseTimeSec": 25.0,
+      "diagnostics": {
+        "departed": 161,
+        "completed": 140,
+        "pending_at_end": 0,
+        "max_pending": 1,
+        "teleports": 0,
+        "collision_vehicle_events": 0,
+        "mean_insertion_delay_sec": 0.5173726708074534,
+        "emergency_completed": 2,
+        "emergency_incomplete": 0
+      }
+    },
+    {
+      "kind": "scheduler-only",
+      "seed": 1002,
+      "ticks": 900,
+      "controller": "intelligent",
+      "scenarioId": "sapon-offpeak",
+      "avgWaitingTimeSec": 111.2025,
+      "avgQueueLength": 2.9119444444444444,
+      "throughputVehPerHour": 560.0,
+      "priorityResponseTimeSec": 25.0,
+      "diagnostics": {
+        "departed": 161,
+        "completed": 140,
+        "pending_at_end": 0,
+        "max_pending": 1,
+        "teleports": 0,
+        "collision_vehicle_events": 0,
+        "mean_insertion_delay_sec": 0.5173726708074534,
+        "emergency_completed": 2,
+        "emergency_incomplete": 0
+      }
+    },
+    {
+      "kind": "fixed-time",
+      "seed": 1002,
+      "ticks": 900,
+      "controller": "fixed-time",
+      "scenarioId": "sapon-offpeak",
+      "avgWaitingTimeSec": 36.464444444444446,
+      "avgQueueLength": 1.3827777777777779,
+      "throughputVehPerHour": 580.0,
+      "priorityResponseTimeSec": 62.5,
+      "diagnostics": {
+        "departed": 161,
+        "completed": 145,
+        "pending_at_end": 0,
+        "max_pending": 1,
+        "teleports": 0,
+        "collision_vehicle_events": 0,
+        "mean_insertion_delay_sec": 0.5173726708074534,
+        "emergency_completed": 2,
+        "emergency_incomplete": 0
+      }
+    }
+  ],
+  "decision_samples": {
+    "model_accepted": {
+      "tick": 0,
+      "timestamp": "2026-12-18T12:22:34.090939Z",
+      "recommendation": {
+        "recommendedPhase": "NORTH_GREEN",
+        "confidence": 0.9848586320877075,
+        "phaseScores": {
+          "NORTH_GREEN": 0.9848586320877075,
+          "SOUTH_GREEN": 0.00281322724185884,
+          "EAST_GREEN": 0.0070513226091861725,
+          "WEST_GREEN": 0.005276851821690798
+        }
+      },
+      "appliedPhase": "NORTH_GREEN",
+      "reasonCode": "model_accepted",
+      "reasonDetail": null
+    },
+    "max_green_force": {
+      "tick": 59,
+      "timestamp": "2026-12-18T12:22:35.554951Z",
+      "recommendation": {
+        "recommendedPhase": "NORTH_GREEN",
+        "confidence": 0.9841150045394897,
+        "phaseScores": {
+          "NORTH_GREEN": 0.9841150045394897,
+          "SOUTH_GREEN": 0.003803146770223975,
+          "EAST_GREEN": 0.00864473171532154,
+          "WEST_GREEN": 0.0034370841458439827
+        }
+      },
+      "appliedPhase": "NORTH_YELLOW",
+      "reasonCode": "max_green_force",
+      "reasonDetail": "NORTH_GREEN reached maximum green duration (60s)"
+    },
+    "anti_starvation_force": {
+      "tick": 90,
+      "timestamp": "2026-12-18T12:22:37.187247Z",
+      "recommendation": {
+        "recommendedPhase": "SOUTH_GREEN",
+        "confidence": 0.9802841544151306,
+        "phaseScores": {
+          "NORTH_GREEN": 0.015873931348323822,
+          "SOUTH_GREEN": 0.9802841544151306,
+          "EAST_GREEN": 0.0011926881270483136,
+          "WEST_GREEN": 0.0026493200566619635
+        }
+      },
+      "appliedPhase": "SOUTH_YELLOW",
+      "reasonCode": "anti_starvation_force",
+      "reasonDetail": "east approach exceeded max wait threshold (90s)"
+    },
+    "min_green_hold": {
+      "tick": 96,
+      "timestamp": "2026-12-18T12:22:38.055285Z",
+      "recommendation": {
+        "recommendedPhase": "EAST_GREEN",
+        "confidence": 0.9751242995262146,
+        "phaseScores": {
+          "NORTH_GREEN": 0.011378823779523373,
+          "SOUTH_GREEN": 0.0013983576791360974,
+          "EAST_GREEN": 0.9751242995262146,
+          "WEST_GREEN": 0.012098551727831364
+        }
+      },
+      "appliedPhase": "EAST_GREEN",
+      "reasonCode": "min_green_hold",
+      "reasonDetail": "EAST_GREEN has 9s remaining before minimum green elapses"
+    },
+    "emergency_preempt": {
+      "tick": 366,
+      "timestamp": "2026-12-18T12:22:57.819927Z",
+      "recommendation": null,
+      "appliedPhase": "WEST_YELLOW",
+      "reasonCode": "emergency_preempt",
+      "reasonDetail": "Emergency vehicle detected on south approach"
+    }
+  },
+  "sumo_version": "SUMO 1.28.0",
+  "route_sha256": {
+    "sapon_offpeak.rou.xml": "f07667f0e3a36aed2b846b4568270ec189634d55d70e02434df44b988f38e30e",
+    "sapon_peak.rou.xml": "095dfff39a532dd1b0541ba3fa1ab599ad0e9e27f5890e7afb0e6684f79ccd9b"
+  }
+}

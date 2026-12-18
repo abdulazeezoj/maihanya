@@ -13,7 +13,6 @@ import contextlib
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from core.deps import SessionRegistry, get_registry
-from mahanya.schemas import DecisionLogRecord
 
 router = APIRouter(prefix="/streams", tags=["streams"])
 
@@ -26,13 +25,14 @@ async def stream_scenario(
 ) -> None:
     await websocket.accept()
     session = registry.get_or_create(scenario_id)
-    last_tick: int | None = None
+    last_tick: tuple[str | None, int] | None = None
     with contextlib.suppress(WebSocketDisconnect):
         while True:
-            state = session.latest_state()
-            decision = session.latest_decision()
-            if state is not None and decision is not None and state.tick != last_tick:
-                last_tick = state.tick
-                record = DecisionLogRecord(state=state, decision=decision)
+            record = session.latest_record()
+            if record is None and last_tick is not None:
+                last_tick = None
+                await websocket.send_json(None)
+            elif record is not None and (record.state.run_id, record.state.tick) != last_tick:
+                last_tick = (record.state.run_id, record.state.tick)
                 await websocket.send_text(record.model_dump_json(by_alias=True))
             await asyncio.sleep(session.refresh_interval_sec)

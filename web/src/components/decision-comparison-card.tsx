@@ -16,6 +16,8 @@ const REASON_VARIANT: Record<
   "default" | "secondary" | "destructive" | "outline"
 > = {
   model_accepted: "outline",
+  manual_accepted: "default",
+  warden_accepted: "secondary",
   min_green_hold: "secondary",
   max_green_force: "secondary",
   anti_starvation_force: "default",
@@ -62,13 +64,35 @@ export function DecisionComparisonCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Model rec.</span>
+        {decision.manualCommand?.phase && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border p-2">
+            <span className="text-xs text-muted-foreground">
+              Warden request
+            </span>
             <span className="text-sm font-semibold">
+              {decision.manualCommand.phase}
+            </span>
+          </div>
+        )}
+        {decision.wardenRecommendation && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border p-2">
+            <span className="text-xs text-muted-foreground">
+              Demand-aware advice
+            </span>
+            <span className="text-sm font-semibold">
+              {decision.wardenRecommendation.recommendedPhase}
+            </span>
+          </div>
+        )}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Model rec.</span>
+            <span className="break-words text-sm font-semibold">
               {decision.recommendation
                 ? decision.recommendation.recommendedPhase
-                : "bypassed (emergency pre-emption)"}
+                : decision.reasonCode === "emergency_preempt"
+                  ? "bypassed (emergency pre-emption)"
+                  : "no recommendation"}
             </span>
             <span className="text-xs text-muted-foreground">
               {decision.recommendation
@@ -77,13 +101,17 @@ export function DecisionComparisonCard({
             </span>
           </div>
           <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          <div className="flex flex-col gap-1 text-right">
+          <div className="flex min-w-0 flex-col gap-1 text-right">
             <span className="text-xs text-muted-foreground">Applied</span>
-            <span className="text-sm font-semibold">
+            <span className="break-words text-sm font-semibold">
               {decision.appliedPhase}
             </span>
             <span className="text-xs text-muted-foreground">
-              {matched ? "matched recommendation" : "overridden"}
+              {!decision.recommendation
+                ? "scheduler decision"
+                : matched
+                  ? "matched recommendation"
+                  : "overridden"}
             </span>
           </div>
         </div>

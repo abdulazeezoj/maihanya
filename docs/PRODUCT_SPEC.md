@@ -21,8 +21,9 @@ those in growing Nigerian cities such as Zaria, Kaduna, and Abuja, this produces
 - Accumulating queue imbalances during peak periods.
 
 Changing physical infrastructure to address this is expensive and impractical for
-an academic project. A simulation-based approach (calibrated with real traffic
-data and combined with a rule-guided scheduler) offers a rigorous, reproducible
+an academic project. A simulation-based approach (using research-informed
+synthetic traffic counts pending a field survey and a rule-guided scheduler)
+offers a reproducible
 way to study intelligent signal control within a final-year project's scope.
 
 ## Goals
@@ -36,6 +37,7 @@ way to study intelligent signal control within a final-year project's scope.
 - Demonstrate measurable improvement over a fixed-time baseline on standard
   traffic-engineering metrics.
 - Make every decision the system makes visible and auditable in real time.
+- Record operator phase requests for future advisory model training.
 
 ## Non-goals
 
@@ -67,7 +69,8 @@ Each of the following maps directly to a synopsis objective.
 ### 1. Traffic count data collection
 The system must ingest vehicle-arrival counts collected at the Sapon Under-bridge
 Junction across all junction directions, separately for peak and off-peak
-periods.
+periods. The current implementation ingests the same-format synthetic dataset,
+with genuine field collection remaining an outstanding academic objective.
 
 ### 2. Statistical calibration
 The system must fit collected arrival data to an appropriate statistical
@@ -77,32 +80,39 @@ microscopic simulation of the junction.
 ### 3. Sequence generation and phase-recommendation model
 The system must generate labelled time-series traffic-state sequences from the
 calibrated simulation and train a lightweight Transformer Encoder model that
-recommends a signal phase from a window of observed traffic state.
+recommends a signal phase from a window of observed traffic state. The advisory
+pipeline accepts synthetic warden requests and separately archived operator
+selections, with run-based validation.
 
 ### 4. Rule-based priority scheduler
 The system must validate every model recommendation against deterministic
-operational rules before applying it, specifically:
+operational rules before applying it. Demand-aware advice and operator
+requests use the same scheduler, specifically:
 - **Minimum green time**: a phase cannot end before its minimum duration elapses.
 - **Maximum green time**: a phase cannot run indefinitely even under sustained
   demand.
 - **Transition intervals**: yellow and all-red clearance intervals are enforced
   between any two conflicting phases.
-- **Anti-starvation**: a direction that has waited longer than a defined
-  threshold forces a phase change, regardless of the model's recommendation.
-- **Emergency vehicle pre-emption**: a detected emergency vehicle immediately
-  and safely overrides normal control to grant it right of way, then returns to
-  normal control.
+- **Anti-starvation**: a demanded approach whose red-wait clock exceeds the
+  configured threshold is prioritised at a legal transition.
+- **Emergency vehicle pre-emption**: a detected emergency vehicle takes priority
+  over ordinary advice and operator requests, subject to minimum-green timing
+  and clearance.
 
 ### 5. Real-time dashboard
 The system must provide a dashboard visualizing, at minimum: current junction
 state (per-direction vehicle counts, queue, emergency presence), the active
 signal phase, priority/pre-emption events as they occur, and the model's
-recommendation alongside the scheduler's actual decision.
+recommendation alongside the scheduler's actual decision. A traffic-warden
+control allows operator requests, and the archived commands link selections
+with their observed traffic state.
 
 ### 6. Evaluation against a fixed-time baseline
 The system must evaluate the intelligent controller against a fixed-time
-baseline on identical simulation scenarios, reporting at minimum: average
-waiting time, queue length, throughput, and priority-vehicle response time.
+baseline on identical offered traffic, reporting mean vehicle waiting plus
+insertion delay, queue length, throughput and emergency journey time. The
+recorded comparison also evaluates stronger fixed-time plans and teacher-only
+control to assess the learned component.
 
 ## Non-functional requirements
 
@@ -118,25 +128,30 @@ waiting time, queue length, throughput, and priority-vehicle response time.
 
 ## Success / acceptance criteria
 
-Concrete numeric thresholds are **TBD**: they depend on real traffic-count data
-and baseline simulation results that don't exist yet. Once a fixed-time baseline
-has been run on the calibrated simulation, this section should be updated with
-specific targets, e.g. "average waiting time reduced by at least X% versus the
-fixed-time baseline on the same scenario set." Until then, the qualitative bar is:
+The selected implementation is evaluated against the 20-second fixed-time
+baseline, with 30- and 40-second plans as additional comparisons.
 
 - The intelligent controller measurably outperforms the fixed-time baseline on
   at least average waiting time and priority-vehicle response time, on the same
   simulated scenarios.
-- The scheduler never applies a signal state that violates a hard safety
-  constraint (minimum green, transition interval, or conflicting simultaneous
-  greens) across the full evaluation run.
+- The scheduler must enforce configured timing and conflict constraints. The
+  recorded simulations showed zero collision vehicle events or teleports.
+  The documented first-green startup counting convention remains a timing
+  limitation requiring correction before field deployment.
+
+In the paired synthetic evaluation, average delay fell from 238.99 to 151.37 s
+at peak and from 62.52 to 14.87 s off-peak. Emergency journey time fell from
+130.58 to 71.13 s and from 74.66 to 29.20 s respectively. The
+[control assessment](CONTROL_ASSESSMENT.md) records the detailed evaluation,
+including queue length, throughput and ablations. Field validation remains
+outstanding.
 
 ## Assumptions & constraints
 
 - Single junction, four-way (Sapon Under-bridge Junction, Abeokuta), simulated
   only, no physical deployment.
-- Calibration relies on manually or field-collected vehicle counts, not
-  continuous sensor feeds.
+- The current calibration uses synthetic five-minute counts informed by
+  published corridor measurements. Field survey data can replace the CSV.
 - Emergency-vehicle detection is provided by the simulation environment (SUMO
   vehicle class), not by a real-world sensing pipeline.
 

@@ -23,6 +23,7 @@ class SchedulerThresholds(BaseSettings):
     yellow_sec: float = 3.0
     all_red_sec: float = 2.0
     anti_starvation_wait_sec: float = 90.0
+    demand_aware: bool = False
 
 
 class SimulationConfig(BaseSettings):
@@ -68,6 +69,7 @@ class DashboardConfig(BaseSettings):
 
     refresh_interval_sec: float = 1.0
     decision_log_path: Path = API_DIR / "data" / "processed" / "decision_log.jsonl"
+    run_store_path: Path = API_DIR / "data" / "processed" / "runs.sqlite3"
     max_history: int = 500
 
 
@@ -85,7 +87,9 @@ class Config(BaseSettings):
     raw_counts_csv: Path = API_DIR / "data" / "raw" / "sapon_traffic_counts.csv"
     sequences_path: Path = API_DIR / "data" / "processed" / "sequences.parquet"
 
-    scheduler: SchedulerThresholds = Field(default_factory=SchedulerThresholds)
+    scheduler: SchedulerThresholds = Field(
+        default_factory=lambda: SchedulerThresholds(demand_aware=True)
+    )
     simulation: SimulationConfig = Field(default_factory=SimulationConfig)
     model: ModelConfig = Field(default_factory=ModelConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
