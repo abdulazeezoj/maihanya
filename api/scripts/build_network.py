@@ -47,12 +47,17 @@ def run_netconvert() -> None:
 
     cmd = [
         netconvert,
-        "--node-files", str(PLAIN_DIR / "sapon.nod.xml"),
-        "--edge-files", str(PLAIN_DIR / "sapon.edg.xml"),
-        "--connection-files", str(PLAIN_DIR / "sapon.con.xml"),
-        "--output-file", str(NET_FILE),
+        "--node-files",
+        str(PLAIN_DIR / "sapon.nod.xml"),
+        "--edge-files",
+        str(PLAIN_DIR / "sapon.edg.xml"),
+        "--connection-files",
+        str(PLAIN_DIR / "sapon.con.xml"),
+        "--output-file",
+        str(NET_FILE),
         "--no-turnarounds",
-        "--tls.default-type", "static",
+        "--tls.default-type",
+        "static",
     ]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
 
@@ -65,7 +70,9 @@ def _direction_for_link(tree: ET.ElementTree, link_index: int) -> str:
     raise ValueError(f"no signal-controlled connection found for linkIndex={link_index}")
 
 
-def build_phase_state(tree: ET.ElementTree, num_links: int, active_direction: str, indication: str) -> str:
+def build_phase_state(
+    tree: ET.ElementTree, num_links: int, active_direction: str, indication: str
+) -> str:
     chars = []
     for link_index in range(num_links):
         direction = _direction_for_link(tree, link_index)
@@ -84,11 +91,9 @@ def patch_tl_logic() -> None:
     tree = ET.parse(NET_FILE)
     root = tree.getroot()
 
-    num_links = max(
-        int(c.get("linkIndex"))
-        for c in root.findall("connection")
-        if c.get("tl") == TL_ID
-    ) + 1
+    num_links = (
+        max(int(c.get("linkIndex")) for c in root.findall("connection") if c.get("tl") == TL_ID) + 1
+    )
 
     for tl_logic in [e for e in root.findall("tlLogic") if e.get("id") == TL_ID]:
         root.remove(tl_logic)
@@ -108,9 +113,7 @@ def patch_tl_logic() -> None:
 
     # tlLogic elements must appear before the first junction element, per
     # SUMO's net.xml schema.
-    first_junction_index = next(
-        i for i, e in enumerate(root) if e.tag == "junction"
-    )
+    first_junction_index = next(i for i, e in enumerate(root) if e.tag == "junction")
     root.insert(first_junction_index, new_logic)
 
     ET.indent(tree, space="    ")

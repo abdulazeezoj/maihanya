@@ -47,19 +47,14 @@ TURN_DESTINATIONS = {
 #: independent of the fitted civilian-arrival rate.
 EMERGENCY_VEH_PER_HOUR = 6.0
 
-#: Assumed civilian traffic-composition mix, split off the single fitted
-#: arrival rate per direction/period. This is a **placeholder assumption**,
-#: not calibrated from field data: the field-count CSV
-#: (api/data/raw/sapon_traffic_counts.csv) records only a single aggregate
-#: vehicle_count per direction/period, with no per-type breakdown, the same
-#: way that CSV's contents are themselves documented as synthetic pending a
-#: real Sapon Under-bridge Junction survey. Swap these ratios for a real
-#: classified count if/when one becomes available.
+#: Sapo-Ijaye-Iyana Mortuary corridor composition (Ogunkan et al., 2024,
+#: Table 3, https://doi.org/10.21203/rs.3.rs-3939032/v1). Used as a proxy
+#: for the simplified junction until a classified junction survey is available.
 VEHICLE_TYPE_MIX: dict[str, float] = {
-    "car": 0.70,
-    "motorcycle": 0.20,
-    "bus": 0.05,
-    "truck": 0.05,
+    "car": 0.403,
+    "motorcycle": 0.290,
+    "bus": 0.215,
+    "truck": 0.092,
 }
 
 

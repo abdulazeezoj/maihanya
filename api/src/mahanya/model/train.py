@@ -71,6 +71,7 @@ def train(
             "generate more sequences first"
         )
 
+    torch.manual_seed(seed)
     generator = torch.Generator().manual_seed(seed)
     val_size = max(1, int(len(dataset) * val_fraction))
     train_size = len(dataset) - val_size

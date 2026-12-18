@@ -50,9 +50,9 @@ export function useScenarioStream(
       socket.onmessage = (event) => {
         if (cancelled) return;
         try {
-          const record = JSON.parse(event.data) as DecisionLogRecord;
-          setState(record.state);
-          setDecision(record.decision);
+          const record = JSON.parse(event.data) as DecisionLogRecord | null;
+          setState(record?.state ?? null);
+          setDecision(record?.decision ?? null);
         } catch {
           // Ignore malformed frames rather than tearing down the stream.
         }

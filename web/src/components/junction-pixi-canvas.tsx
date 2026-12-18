@@ -1259,7 +1259,7 @@ export function JunctionPixiCanvas({
         aria-hidden
         className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 p-2.5"
       >
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:justify-between">
           <div className="flex flex-col items-start gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="secondary" className="font-mono tabular-nums">

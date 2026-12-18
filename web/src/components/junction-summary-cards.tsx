@@ -63,7 +63,7 @@ export function JunctionSummaryCards({
       <Card size="sm">
         <CardHeader className="gap-1">
           <CardDescription>Active Phase</CardDescription>
-          <CardTitle className="truncate text-lg font-semibold">
+          <CardTitle className="break-words text-lg font-semibold">
             {trafficState?.activePhase ?? "-"}
           </CardTitle>
           <CardAction>
@@ -97,17 +97,17 @@ export function JunctionSummaryCards({
       <Card size="sm">
         <CardHeader className="gap-1">
           <CardDescription>Reason Code</CardDescription>
-          <CardTitle className="truncate text-lg font-semibold">
+          <CardTitle className="break-words text-lg font-semibold">
             {decision ? REASON_LABELS[decision.reasonCode] : "-"}
           </CardTitle>
           <CardAction>
             <Badge variant="outline">
               <ListChecksIcon />
-              scheduler
+              rule
             </Badge>
           </CardAction>
         </CardHeader>
-        <CardFooter className="truncate text-[11px] text-muted-foreground">
+        <CardFooter className="min-w-0 break-words text-[11px] text-muted-foreground">
           {decision?.reasonDetail ?? "No override detail"}
         </CardFooter>
       </Card>

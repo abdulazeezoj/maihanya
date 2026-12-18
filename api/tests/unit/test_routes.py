@@ -41,11 +41,14 @@ class FakeSession:
         self.status = "idle"
 
     def latest_state(self) -> TrafficState | None:
+        if self.calls and self.calls[-1] == "reset":
+            return None
         return make_traffic_state(scenario_id=self._scenario_id, tick=7)
 
     def latest_decision(self) -> SchedulerDecision | None:
         state = self.latest_state()
-        assert state is not None
+        if state is None:
+            return None
         return SchedulerDecision(
             tick=state.tick,
             timestamp=state.timestamp,
@@ -178,3 +181,13 @@ def test_stream_pushes_state_and_decision_over_websocket(client):
         message = ws.receive_json()
     assert message["state"]["scenarioId"] == "sapon-peak"
     assert message["decision"]["appliedPhase"] == "NORTH_GREEN"
+
+
+def test_stream_clears_snapshot_when_scenario_is_reset(client):
+    test_client, registry = client
+    registry.get_or_create("sapon-peak")
+    with test_client.websocket_connect("/api/streams/sapon-peak") as ws:
+        assert ws.receive_json()["state"]["tick"] == 7
+        response = test_client.post("/api/controls/sapon-peak/reset")
+        assert response.status_code == 200
+        assert ws.receive_json() is None

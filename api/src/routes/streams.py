@@ -31,7 +31,15 @@ async def stream_scenario(
         while True:
             state = session.latest_state()
             decision = session.latest_decision()
-            if state is not None and decision is not None and state.tick != last_tick:
+            if state is None and last_tick is not None:
+                last_tick = None
+                await websocket.send_json(None)
+            elif (
+                state is not None
+                and decision is not None
+                and state.tick == decision.tick
+                and state.tick != last_tick
+            ):
                 last_tick = state.tick
                 record = DecisionLogRecord(state=state, decision=decision)
                 await websocket.send_text(record.model_dump_json(by_alias=True))

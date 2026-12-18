@@ -80,12 +80,11 @@ export function SidebarFooter() {
             Sapon Under-bridge Junction
           </CardTitle>
           <CardDescription>
-            Abeokuta, Ogun State: the real junction this simulation is
-            calibrated against.
+            Abeokuta, Ogun State. Simplified representation of the junction.
           </CardDescription>
         </CardHeader>
         <CardContent className="px-4 text-xs text-muted-foreground">
-          Four-way junction, calibrated for peak and off-peak traffic.
+          Peak and off-peak scenarios use research-informed synthetic counts.
         </CardContent>
       </Card>
     </SidebarFooterContainer>

@@ -27,6 +27,14 @@ const POLL_INTERVAL_MS = 2000;
 export default function LiveStatePage() {
   const { selectedId, setSelectedId } = useSelectedScenario();
   const { state, decision, connected } = useScenarioStream(selectedId);
+  // The streamed observation precedes the scheduler's decision for that tick.
+  // Render the phase that was applied, keeping the observed vehicle positions.
+  const liveState =
+    state &&
+    decision?.tick === state.tick &&
+    decision.appliedPhase !== state.activePhase
+      ? { ...state, activePhase: decision.appliedPhase, elapsedPhaseTimeSec: 0 }
+      : state;
   const geometry = useNetworkGeometry(selectedId);
   const { data: scenarios, refresh } = usePolling(
     () => api.listScenarios(),
@@ -63,7 +71,10 @@ export default function LiveStatePage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.7fr_1fr]">
         <div className="min-w-0">
           {selectedId ? (
-            <JunctionSimulationView geometry={geometry} trafficState={state} />
+            <JunctionSimulationView
+              geometry={geometry}
+              trafficState={liveState}
+            />
           ) : (
             <Card>
               <CardHeader>
@@ -86,7 +97,7 @@ export default function LiveStatePage() {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <JunctionSummaryCards trafficState={state} decision={decision} />
+          <JunctionSummaryCards trafficState={liveState} decision={decision} />
           <DecisionComparisonCard decision={decision} />
           <ApproachStateGrid trafficState={state} />
         </div>

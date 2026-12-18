@@ -41,7 +41,7 @@ const METRICS: {
 }[] = [
   {
     key: "avgWaitingTimeSec",
-    label: "Avg. Waiting Time",
+    label: "Mean Approach Wait",
     unit: "s",
     direction: "lower",
     betterLabel: "faster",
@@ -128,7 +128,7 @@ export default function EvaluationPage() {
     <div className="flex flex-1 flex-col gap-4">
       <PageHeader
         title="Evaluation"
-        description="Compare the intelligent controller against the fixed-time baseline."
+        description="Compare the intelligent controller against the fixed-time baseline over 15 simulated minutes."
       />
       {!selectedId ? (
         <Alert>
@@ -144,14 +144,15 @@ export default function EvaluationPage() {
       ) : (
         <>
           <Card size="sm">
-            <CardHeader className="flex flex-row items-center justify-between gap-4">
+            <CardHeader className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle className="font-heading text-base font-semibold">
                   Evaluate {selectedId}
                 </CardTitle>
                 <CardDescription>
                   Runs the intelligent controller and the fixed-time baseline on
-                  identical conditions, head to head. Takes a few seconds.
+                  the same scenario and seed. Waiting time is the mean approach
+                  waiting-time sum per tick.
                 </CardDescription>
               </div>
               <Button onClick={runEvaluation} disabled={loading}>

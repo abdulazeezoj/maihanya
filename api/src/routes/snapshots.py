@@ -17,7 +17,7 @@ router = APIRouter(prefix="/snapshots", tags=["snapshots"])
 
 #: Ticks to run for an on-demand evaluation comparison: short enough to
 #: answer within one HTTP request, long enough to be a meaningful sample.
-EVALUATION_TICKS = 600
+EVALUATION_TICKS = 900
 
 
 def _check_known(scenario_id: str) -> None:

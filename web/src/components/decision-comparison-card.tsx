@@ -62,13 +62,15 @@ export function DecisionComparisonCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-muted-foreground">Model rec.</span>
-            <span className="text-sm font-semibold">
+            <span className="break-words text-sm font-semibold">
               {decision.recommendation
                 ? decision.recommendation.recommendedPhase
-                : "bypassed (emergency pre-emption)"}
+                : decision.reasonCode === "emergency_preempt"
+                  ? "bypassed (emergency pre-emption)"
+                  : "no recommendation"}
             </span>
             <span className="text-xs text-muted-foreground">
               {decision.recommendation
@@ -77,13 +79,17 @@ export function DecisionComparisonCard({
             </span>
           </div>
           <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          <div className="flex flex-col gap-1 text-right">
+          <div className="flex min-w-0 flex-col gap-1 text-right">
             <span className="text-xs text-muted-foreground">Applied</span>
-            <span className="text-sm font-semibold">
+            <span className="break-words text-sm font-semibold">
               {decision.appliedPhase}
             </span>
             <span className="text-xs text-muted-foreground">
-              {matched ? "matched recommendation" : "overridden"}
+              {!decision.recommendation
+                ? "scheduler decision"
+                : matched
+                  ? "matched recommendation"
+                  : "overridden"}
             </span>
           </div>
         </div>
