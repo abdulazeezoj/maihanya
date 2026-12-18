@@ -167,4 +167,3 @@ Generated evidence is stored under api/data/processed/warden-assessment/. This i
 - assessment.py, candidate.py, ablation.py, warden.py, warden_v2.py, hybrid.py: experimental harnesses. They are research scripts using local SUMO and the isolated libsumo 1.28.0 package. These reproduce their experiments using the currently calibrated route files and existing submission model. hybrid.py requires the v2 experimental checkpoint. Generated route files for the latest training and evaluation cases are also present.
 
 The experiments use a dedicated review folder with separate checkpoints, route inputs, and results. These development experiments informed the selected implementation and the paired results above.
-
