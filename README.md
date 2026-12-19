@@ -120,7 +120,7 @@ sumo-tools`).
 # api/ - from inside api/
 uv sync --extra dev
 uv run python scripts/submission_evidence.py          # reproduce calibration and selected checkpoint
-uv run python scripts/warden_evidence.py              # reproduce the paired controller comparison
+uv run python scripts/warden_evidence.py              # reproduce six variants (48 runs)
 uv run mahanya serve-api                               # FastAPI relay on :8000
 uv run pytest                                          # full test suite
 

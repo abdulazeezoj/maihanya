@@ -4,11 +4,12 @@ emergency pre-emption.
 These are pure functions over an explicit :class:`ControllerState`: no I/O,
 no SUMO, no model. This is the safety-critical layer: every decision that
 overrides or holds the model's recommendation is returned with an explicit
-:data:`~mahanya.schemas.ReasonCode`, and hard safety constraints (minimum
-green, transition intervals, no conflicting simultaneous greens) are
-structurally impossible to violate because the state machine only ever
-exposes a single active :class:`~mahanya.schemas.Phase` at a time and only
-advances it one legal step per tick.
+:data:`~mahanya.schemas.ReasonCode`. The state machine exposes a single active
+:class:`~mahanya.schemas.Phase` at a time and advances one transition step per
+tick. The elapsed-time check for minimum green counts the opening tick before
+the first applied step, so the opening green can end one step before its
+nominal threshold. An in-flight transition retains its selected green even
+when an emergency is detected during clearance.
 """
 
 from __future__ import annotations

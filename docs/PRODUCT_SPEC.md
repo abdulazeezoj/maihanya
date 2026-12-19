@@ -88,7 +88,7 @@ selections, with run-based validation.
 The system must validate every model recommendation against deterministic
 operational rules before applying it. Demand-aware advice and operator
 requests use the same scheduler, specifically:
-- **Minimum green time**: a phase cannot end before its minimum duration elapses.
+- **Minimum green time**: the nominal requirement is a full configured green duration. The opening-green counter currently allows nine one-second steps at the 10 s threshold.
 - **Maximum green time**: a phase cannot run indefinitely even under sustained
   demand.
 - **Transition intervals**: yellow and all-red clearance intervals are enforced
@@ -97,7 +97,8 @@ requests use the same scheduler, specifically:
   configured threshold is prioritised at a legal transition.
 - **Emergency vehicle pre-emption**: a detected emergency vehicle takes priority
   over ordinary advice and operator requests, subject to minimum-green timing
-  and clearance.
+  and clearance. During an existing transition, the committed green is served
+  before a conflicting emergency can be served through another legal transition.
 
 ### 5. Real-time dashboard
 The system must provide a dashboard visualizing, at minimum: current junction
@@ -162,7 +163,7 @@ outstanding.
 | Phase | A specific combination of signal indications (which approaches are green/yellow/red) at a point in time. |
 | Green / yellow / all-red | Standard signal indications; all-red is a clearance interval where every approach is red. |
 | Headway | The time gap between successive vehicle arrivals. |
-| Pre-emption | Overriding normal signal control to grant immediate right of way to a priority vehicle. |
+| Pre-emption | Prioritising an emergency vehicle subject to minimum-green timing and committed clearance. |
 | Anti-starvation | A rule that forces a phase change if a direction has waited too long, preventing indefinite denial of service. |
 | Occupancy | The proportion of time a detector/lane is occupied by a vehicle. |
 | Throughput | The number of vehicles that clear the junction per unit time. |
