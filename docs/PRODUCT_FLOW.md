@@ -11,17 +11,20 @@ system must do, see [Product Spec](PRODUCT_SPEC.md). For *how* it's built, see
 flowchart LR
     A[Synthetic arrival counts\nSapon Under-bridge Junction] --> B[Distribution fitting\nscipy.stats]
     B --> C[SUMO calibration\nnetwork + fitted arrivals]
-    C --> D[Sequence generation\nlabelled traffic-state sequences]
-    D --> E[Model training\nlightweight Transformer Encoder]
-    E --> F[Runtime control loop]
+    C --> D[1,200-tick peak simulation\nscheduler-applied labels]
+    D --> E[Selected model training\noverlapping 80/20 window split]
+    E --> F[Runtime control loop\nselected checkpoint and scheduler]
     C --> F
-    F --> G[Evaluation vs.\nfixed-time baseline]
+    F --> G[Paired evaluation\n48 reproducible runs]
+    C --> K[24 synthetic warden runs\nraw advisory labels]
+    K --> L[Experimental model training\nrun-based split]
+    L --> M[Experimental checkpoint\n8 archived comparison runs]
     F --> I["Internal FastAPI relay\n/api/*"]
     I --> H["Next.js dashboard\n/*"]
     G --> I
     G --> H
     H --> J[Recorded operator requests]
-    J --> D
+    J --> N[Future operator-labelled training]
 ```
 
 ## Stage-by-stage
@@ -106,16 +109,18 @@ The calibration, checkpoint training and original-controller diagnostics are pre
 - **Output:** labelled time-series traffic-state sequences (per-direction
   counts, queue length, waiting time, emergency flags, signal phase, elapsed
   phase time) suitable for supervised training.
-- **Tooling:** TraCI-driven simulation runs with warden-inspired advice, or
-  archived explicit operator selections exported to Parquet. Advisory datasets
-  include the observation's run identifier and requested green phase.
+- **Tooling:** The selected checkpoint uses scheduler-applied labels from a
+  single 1,200-tick peak simulation with longest-queue advice. The separate
+  experimental path uses synthetic warden requests from independent runs.
+  Explicit operator selections can also be exported to Parquet for future
+  advisory training, with run identifiers and requested green phases.
 - **Owner:** offline batch step.
 
 ### 5. Model training
 - **Input:** labelled sequences from stage 4.
 - **Output:** a trained lightweight Transformer Encoder that maps a window of
   traffic state to a recommended signal phase.
-- **Tooling:** PyTorch. The selected checkpoint was trained for ten epochs using 831 overlapping windows from a 1,200-tick peak simulation. Its held-out window accuracy is an internal diagnostic. Separate advisory retraining uses windows ending at the labelled observation and complete simulation runs for the split.
+- **Tooling:** PyTorch. The selected checkpoint was trained for ten epochs using 831 overlapping windows from a 1,200-tick peak simulation. Its 96.4% validation result is a within-run imitation diagnostic. The separate experimental checkpoint uses windows ending at the labelled observation and complete simulation runs for the split. It achieved 69.0% against 73.4% current-green persistence and remains an archived experimental variant.
 - **Owner:** offline batch step; produces a versioned model artifact.
 
 ### 6. Runtime control loop
@@ -132,10 +137,10 @@ request follows the same timing, fairness and priority scheduler rules. The impl
 - **Output:** paired mean waiting plus insertion delay, emergency journey duration,
   first-window queue length and throughput. The live evaluation reports approach
   wait sum, queue, throughput and first-observed emergency response separately.
-- **Tooling:** `uv run python scripts/warden_evidence.py` for paired results, and
-  the evaluation endpoint for the single-seed live comparison. See the
+- **Tooling:** `uv run python scripts/warden_evidence.py` reproduces six variants (48 runs) and writes `data/processed/warden-evidence/results.json` from `api/`. The seventh variant (eight runs) is archived evidence and requires the separately generated experimental checkpoint via `--experimental-checkpoint PATH`. The evaluation endpoint provides
+  the single-seed live comparison. See the
   [control assessment](CONTROL_ASSESSMENT.md) and [paired results](WARDEN_RESULTS.json).
-- **Result:** across 56 paired simulations, MaHanya reduced mean trip delay from 238.99 to 151.37 s at peak and 62.52 to 14.87 s off-peak relative to fixed 20 s. Emergency journey times were 71.13 and 29.20 s, respectively. Teacher-only control matched the selected controller.
+- **Result:** the 56 saved paired simulations show that MaHanya reduced mean trip delay from 238.99 to 151.37 s at peak and 62.52 to 14.87 s off-peak relative to fixed 20 s. Emergency journey times were 71.13 and 29.20 s, respectively. Teacher-only control matched the selected controller. Fixed 40 s had lower peak delay on three of four seeds; the benefit on asymmetric seed 11103 reversed the overall average.
 - **Owner:** offline batch step, re-run per evaluation cycle.
 
 ### 8. Dashboard
@@ -193,9 +198,12 @@ explicitly rather than left to crash:
 - **Model inference fails or times out.** The scheduler falls back to
   deterministic demand-aware advice, subject to the timing and priority rules;
   the deterministic layer never depends on the model succeeding.
-- **Emergency detected while a phase is mid-transition.** Pre-emption still
-  takes effect at the next legal transition point; it does not skip a
-  yellow/all-red clearance interval, since that would itself be unsafe.
+- **Emergency detected while a phase is mid-transition.** The scheduler
+  completes the committed yellow/all-red sequence and serves the already-selected
+  green. If an emergency remains on another approach, it is prioritised subject
+  to the current minimum green and additional clearance. The opening-green
+  counting convention and deferred response require further verification before
+  field deployment.
 
 ## Dashboard data source
 

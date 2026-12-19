@@ -28,14 +28,18 @@ and there were zero recorded collisions or teleports.
 | Original Transformer | 274.0 | 85.0 | 63.3 | 31.8 |
 | Implemented demand-aware automatic | 151.4 | 71.1 | 14.9 | 29.2 |
 | Implemented demand-aware, teacher only | 151.4 | 71.1 | 14.9 | 29.2 |
-| Implemented demand-aware with experimental retraining | 151.2 | 70.2 | 14.9 | 29.2 |
+| Implemented demand-aware with experimental retraining (archived) | 151.2 | 70.2 | 14.9 | 29.2 |
 
 Compared with the 20-second fixed baseline, the implemented controller
 reduced mean waiting plus insertion delay by approximately 36.7% in peak
 traffic and 76.2% in off-peak traffic. Emergency journey time fell by
 approximately 45.5% and 60.9%, respectively. The stronger fixed-time
 alternatives and teacher-only ablation are retained in the comparison.
-The aggregate benefits include deliberately uneven traffic stress cases.
+Peak fixed 40 s had lower mean delay on seeds 11101, 11102 and 11104.
+On asymmetric seed 11103, the selected controller reduced delay from 460.74 s
+to 248.60 s, reversing the overall peak mean comparison. Across the four peak
+seeds, MaHanya's mean delay was 20.9% lower than fixed 40 s (151.37 versus
+191.35 s). The largest benefit occurred under uneven traffic demand.
 The original model contributes no measurable improvement over the
 demand-aware teacher in these runs, and the experimental retraining offers
 only a marginal peak improvement. The selected controller retains the reproduced
@@ -47,14 +51,21 @@ The full per-run results and hashes are in [WARDEN_RESULTS.json](WARDEN_RESULTS.
 The Evaluation dashboard displays the recorded paired comparison for the
 selected period, sourced from this evidence. Its live evaluation action
 continues to provide a separate 900-tick comparison.
-Reproduce the implemented controller comparison from `api/` with
-`uv run python scripts/warden_evidence.py`. Pass
+Reproduce the six implemented comparison variants (48 runs) from `api/` with
+`uv run python scripts/warden_evidence.py` after recreating the selected checkpoint
+as described in [Product Flow](PRODUCT_FLOW.md#reproduce-calibration-and-the-selected-checkpoint).
+The direct output is `data/processed/warden-evidence/results.json`.
+The seventh variant (eight runs) is archived evidence. If the separate
+experimental checkpoint is available, pass
 `--experimental-checkpoint data/processed/warden-assessment/warden-v2-model.pt`
-to include the experimental retraining comparison. The earlier research
-harnesses and explicit routes are in the local
-`api/data/processed/warden-assessment/` review directory. The submission
-experiment is preserved as a historical baseline, with its reproduction script
-explicitly selecting the original scheduler configuration.
+to include the experimental retraining comparison. The checkpoint, original
+24-run teacher dataset, research harnesses and explicit routes were local
+generated artifacts in `api/data/processed/warden-assessment/` and are excluded
+from a fresh checkout. The example CLI commands for new advisory datasets are
+not a recreation of this archived experiment. `docs/WARDEN_RESULTS.json` and
+`docs/SUBMISSION_RESULTS.json` are saved evidence records. The submission
+reproduction script writes `data/processed/submission_evidence.json` and
+explicitly selects the original scheduler configuration for its diagnostic runs.
 
 ## Development assessment
 

@@ -294,9 +294,11 @@ traffic-light id) across multiple classes.
 
 The evaluated runtime configuration enables demand-aware advice and loads the reproduced `models/phase_recommender.pt` checkpoint. Competing approaches are ranked by queue length plus 0.25 times vehicle count plus capped approach waiting time divided by 80. When the current approach has cleared, a competing queue needs service, or a small waiting group meets the service criteria, the advisor may request another green. A learned recommendation can choose a demanded alternative scoring at least 85% of the leading candidate. The deterministic scheduler validates all requests.
 
-Configured thresholds are 10 s minimum green, 60 s normal maximum, 3 s yellow, 2 s all-red and 90 s anti-starvation. Emergency holding can exceed the ordinary maximum. The documented first-green counting convention can request the initial change at tick 9; startup timing needs correction before physical deployment.
+Configured thresholds are 10 s nominal minimum green, 60 s normal maximum, 3 s yellow, 2 s all-red and 90 s anti-starvation. Emergency holding can exceed the ordinary maximum. An emergency detected during clearance does not retarget the committed transition. The selected green is served, and a still-detected conflicting emergency must wait for minimum green and further clearance. The first-green counting convention can request the initial change at tick 9 after nine applied one-second green steps. Startup timing and deferred emergency response require correction or verification before physical deployment.
 
-The [paired evaluation](CONTROL_ASSESSMENT.md#selected-controller-and-results) supports selection of this implemented controller, with the experimental retrained checkpoint evaluated as a separate variant.
+The selected checkpoint was trained on scheduler-applied labels from one peak run with overlapping training and validation windows. The [paired evaluation](CONTROL_ASSESSMENT.md#selected-controller-and-results) supports selection of this implemented controller. The experimental run-split warden checkpoint was evaluated separately and its eight runs are archived evidence.
+
+A deterministic one-second tick check of the existing scheduler illustrates the timing. A request for south initiates north yellow at tick 9. An east emergency detected from tick 10 leaves the committed sequence intact: all-red at tick 12, south green at tick 14, south yellow at tick 24, all-red at tick 27 and east green at tick 29. The emergency remains detected throughout this example.
 
 ## Testing strategy
 
